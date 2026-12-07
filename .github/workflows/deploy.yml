@@ -67,6 +67,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the Pages service worker from the source revision
+        run: |
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          sed -i "s/SOMNIEL_SHELL_BUILD/$GITHUB_SHA/" sw.js
+          node --check sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

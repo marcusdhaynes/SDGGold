@@ -1,30 +1,38 @@
-const CACHE="sdggold-ui-v8";
-const ASSETS=[
-  "./","./index.html","./styles.css","./graph-tracks.css","./graph-layout.js","./layout-controls.css","./tree-gestures.js","./architect.css","./settings.css",
-  "./app.js","./course-package.js","./architect-store.js","./course-cloud.js","./studio-copy-kit.js","./course-studio.js",
-  "./settings-reference.js","./settings-ui.js","./settings-panel.html","./architect-panel.html",
-  "./CHATGPT_COURSE_TEMPLATE.md","./EXAMPLE_COMPLETE_COURSE.json",
-  "./EXAMPLE_BATCH_B001.jsonl","./EXAMPLE_BATCH_B002.jsonl","./EXAMPLE_BATCH_B003.jsonl",
-  "./COURSE_PACKAGE_SCHEMA.json","./icon.svg","./manifest.webmanifest"
-];
-self.addEventListener("install",event=>{
-  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
+// A versioned public offline shell. Never cache another app's paths or workspace data.
+const scope = new URL(self.registration.scope);
+const prefix = "sdggold-web-v9:" + encodeURIComponent(scope.href) + ':';
+const current = prefix + 'SOMNIEL_SHELL_BUILD';
+const index = new URL('./index.html', scope).href;
+const files = ["./", "./index.html", "./styles.css", "./graph-tracks.css", "./graph-layout.js", "./layout-controls.css", "./tree-gestures.js", "./architect.css", "./settings.css", "./app.js", "./course-package.js", "./architect-store.js", "./course-cloud.js", "./studio-copy-kit.js", "./course-studio.js", "./settings-reference.js", "./settings-ui.js", "./settings-panel.html", "./architect-panel.html", "./CHATGPT_COURSE_TEMPLATE.md", "./EXAMPLE_COMPLETE_COURSE.json", "./EXAMPLE_BATCH_B001.jsonl", "./EXAMPLE_BATCH_B002.jsonl", "./EXAMPLE_BATCH_B003.jsonl", "./COURSE_PACKAGE_SCHEMA.json", "./icon.svg", "./manifest.webmanifest"].map(name => new URL(name, scope).href);
+const staticPaths = new Set(files);
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(current).then(cache => cache.addAll(files)));
+  // Existing sessions keep their worker until the browser can activate normally.
 });
-self.addEventListener("activate",event=>{
-  event.waitUntil(caches.keys()
-    .then(keys=>Promise.all(keys.filter(key=>key.startsWith("sdggold-")&&key!==CACHE).map(key=>caches.delete(key))))
-    .then(()=>self.clients.claim()));
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(name => name.startsWith(prefix) && name !== current)
+    .map(name => caches.delete(name)))));
 });
-self.addEventListener("fetch",event=>{
-  const req=event.request;
-  if(req.method!=="GET"||new URL(req.url).origin!==self.location.origin)return;
-  event.respondWith(fetch(req)
-    .then(response=>{
-      if(response.ok){
-        const clone=response.clone();
-        caches.open(CACHE).then(cache=>cache.put(req,clone)).catch(()=>{});
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const publicAsset = staticPaths.has(url.href);
+  const view = request.mode === 'navigate' && [index, scope.href].includes(url.origin + url.pathname);
+  if (!publicAsset && !view) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(current);
+    try {
+      const response = await fetch(request, { cache: 'no-cache' });
+      if (publicAsset && response.ok && response.type === 'basic' && !response.redirected) {
+        try { await cache.put(request, response.clone()); } catch { /* Keep browsing if quota is full. */ }
       }
       return response;
-    })
-    .catch(()=>caches.match(req)));
+    } catch (error) {
+      const saved = await cache.match(request) || (view ? await cache.match(index) : undefined);
+      if (saved) return saved;
+      throw error;
+    }
+  })());
 });
