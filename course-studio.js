@@ -165,7 +165,7 @@ function render(){
  text("studio-course-title",c?c.title+" · Revision "+c.revision+" · "+course.nodes.length+" fully authored concepts":"No valid course selected.");
  text("studio-cloud-status",cloudId?"Supabase: "+cloudVisibility+" · version "+cloudVersion+" · "+cloudId:"Not yet saved to Supabase.");
  const badge=$("studio-auth-badge");
- badge.textContent=session?"Google connected":"Cloud sign-in required";
+ badge.textContent=session?"Cloud connected":"Cloud sign-in required";
  badge.className="architect-badge "+(session?"good":"warn");
  text("studio-user",session?"Signed in as "+(session.user?.email||"Google user")+". The Supabase library stores versioned packages separately from other applications.":"Sign in to save/update private courses. Public courses can be browsed anonymously. You can still learn from any validated package locally.");
  $("studio-login").hidden=!!session;
@@ -175,7 +175,7 @@ async function authCheck(){
  try{session=await Cloud.session();render()}catch(e){message("Cloud authentication unavailable: "+e.message+". Local import and learning still work.",true)}
 }
 async function login(){
- try{await Cloud.signIn()}catch(e){message("Google sign-in: "+e.message+". Check Google provider and allowed redirect URL settings.",true)}
+ try{await Cloud.signIn()}catch(e){message("Somniel sign-in: "+e.message,true)}
 }
 async function logout(){try{await Cloud.signOut();session=null;render()}catch(e){message(e.message,true)}}
 async function use(){

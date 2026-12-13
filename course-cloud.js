@@ -21,24 +21,44 @@ async function getClient(){
  client.auth.onAuthStateChange((_type,session)=>inform(session));
  return client;
 }
+/* Somniel Login (canonical hosted modules, loaded by somniel-login.js) is the
+   primary sign-in. Its access token is a session for this same Supabase
+   project, so course requests accept it directly. An existing Google
+   session from before the migration keeps working and takes precedence, so
+   previously saved courses stay reachable under their original account. */
+async function somnielSession(){
+ const api=root.SDGGoldSomniel,u=api&&api.user&&api.user();
+ if(!u)return null;
+ return {access_token:await api.token(),user:{id:u.id,email:u.email},somniel:true};
+}
 async function session(){
  const c=await getClient(),r=await c.auth.getSession();
  if(r.error)throw r.error;
- return r.data.session;
+ if(r.data.session)return r.data.session;
+ return somnielSession();
 }
+if(root.addEventListener)root.addEventListener("somniel-login-change",()=>{
+ session().then(inform).catch(()=>inform(null));
+});
 async function signIn(){
+ if(root.SDGGoldSomniel&&root.SDGGoldSomniel.open){root.SDGGoldSomniel.open();return}
  const c=await getClient();
  const redirectTo=new URL("./",location.href).href;
  const r=await c.auth.signInWithOAuth({provider:"google",options:{redirectTo}});
  if(r.error)throw r.error;
 }
-async function signOut(){const c=await getClient(),r=await c.auth.signOut();if(r.error)throw r.error}
+async function signOut(){
+ const api=root.SDGGoldSomniel;
+ if(api&&api.user&&api.user()&&api.signOut)await api.signOut();
+ const c=await getClient(),r=await c.auth.signOut();if(r.error)throw r.error;
+}
 async function request(action,params={},body=null,needsAuth=false){
  const u=new URL(URL+"/functions/v1/sdggold-courses");u.searchParams.set("action",action);
  for(const [k,v] of Object.entries(params))if(v!==undefined&&v!==null)u.searchParams.set(k,String(v));
  let token;
- if(needsAuth){const s=await session();token=s?.access_token;if(!token)throw Error("Sign in with Google first.")}
- else if(client)try{token=(await session())?.access_token}catch{}
+ if(needsAuth){const s=await session();token=s?.access_token;if(!token)throw Error("Sign in with Somniel first.")}
+ else{try{token=(await somnielSession())?.access_token}catch{}
+  if(!token&&client)try{token=(await session())?.access_token}catch{}}
  const opts={method:body==null?"GET":"POST",headers:{"apikey":PUB,"Accept":"application/json"}};
  if(token)opts.headers.Authorization="Bearer "+token;
  if(body!=null){opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify(body)}
