@@ -122,14 +122,6 @@ function renderGraph(){
  const milestoneId=milestone?.id||null;
  const lastTier=Math.max(...course.nodes.map(n=>n.tier));
  const lastX=milestoneId?pos.get(milestoneId)?.x:width-60;
- for(const band of bands){
-  const row=mk("div","track-band"+(band.shared?" shared":""));
-  row.style.left="23px";row.style.top=band.top+"px";row.style.width=Math.max(270,(lastX||width)-65)+"px";row.style.height=band.height+"px";
-  row.style.setProperty("--track-accent",band.color);
-  const title=mk("div","track-band-title",band.title);
-  const size=mk("span","track-band-count",band.count+" concepts");
-  row.append(title,size);graph.prepend(row);
- }
  const tierSet=[...new Set(course.nodes.map(n=>n.tier))].sort((a,b)=>a-b);
  for(const tier of tierSet){
   const starts=course.nodes.filter(n=>n.tier===tier).map(n=>pos.get(n.id)?.x).filter(Number.isFinite);

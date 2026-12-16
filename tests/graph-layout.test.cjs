@@ -20,12 +20,14 @@ test("69 concept cards across 5 distinct tracks never overlap despite duplicate 
  assert.equal(c.nodes.length,69);assert.equal(l.pos.size,69);assert.deepEqual(Layout.overlaps(l),[]);
  assert.deepEqual(l.bands.filter(b=>!b.shared).map(b=>b.count),[26,17,8,10,5]);
 });
-test("42 mastery prerequisite edges are shown through five track collectors without rewriting prerequisites",()=>{
+test("tracks converge toward the center and final mastery sits centered, prerequisites untouched",()=>{
  const c=fixture(),before=JSON.stringify(c.nodes),l=Layout.layout(c);
- assert.equal(l.collectors.length,5);
- assert.equal(l.collectors.reduce((sum,g)=>sum+g.required.length,0),42);
+ assert.equal(l.collectors.length,0);
  assert.equal(JSON.stringify(c.nodes),before);
- assert.equal(c.nodes.at(-1).prerequisites.length,42);
+ const finalY=l.pos.get("mastery").y+Layout.NODE_H/2;
+ const spread=tier=>{const ys=c.nodes.filter(n=>n.tier===tier).map(n=>l.pos.get(n.id).y);return Math.max(...ys)-Math.min(...ys)};
+ assert.ok(spread(4)<spread(1),"later tiers merge closer together than early tiers");
+ assert.ok(Math.abs(finalY-l.height/2)<2,"final mastery centered");
 });
 test("a 74-node version with five real track syntheses remains collision-free",()=>{
  const c=fixture(),final=c.nodes.pop(),old=final.prerequisites;
@@ -33,7 +35,6 @@ test("a 74-node version with five real track syntheses remains collision-free",(
  final.tier=6;final.prerequisites=synth.map(n=>n.id);c.nodes.push(...synth,final);
  const l=Layout.layout(c);
  assert.equal(c.nodes.length,74);assert.equal(l.pos.size,74);assert.deepEqual(Layout.overlaps(l),[]);
- assert.ok(l.collectors.every(x=>x.required.length===1));
 });
 test("all prerequisites strictly move right without skipping mandatory mastery enforcement",()=>{
  const c=fixture(),l=Layout.layout(c);
