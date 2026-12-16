@@ -75,6 +75,49 @@
               }
             }
           }
+        },
+        "exam_blueprint": {
+          "type": "object",
+          "required": [
+            "total_questions",
+            "minutes",
+            "domains"
+          ],
+          "properties": {
+            "total_questions": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "minutes": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "domains": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "weight"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "weight": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -407,6 +450,60 @@
         },
         "uncertainty": {
           "type": "string"
+        },
+        "competency_id": {
+          "type": "string"
+        },
+        "question_pool": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "object",
+            "required": [
+              "question",
+              "choices",
+              "correct",
+              "explanation"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1
+              },
+              "choices": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "correct": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "explanation": {
+                "type": "string",
+                "minLength": 1
+              },
+              "competency_id": {
+                "type": "string"
+              },
+              "stage": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "recommended_prerequisites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     }

@@ -34,13 +34,14 @@ for(const n of data.nodes){
 }
 const children=new Map([...by.keys()].map(id=>[id,[]]));
 for(const n of data.nodes){
- if(!n.prerequisites.length&&n.tier!==0)throw Error("Every later concept must lead back to a foundation: "+n.title);
+ if(!n.prerequisites.length&&!(n.recommended_prerequisites||[]).length&&n.tier!==0)throw Error("Every later concept must lead back to a foundation: "+n.title);
  if(new Set(n.prerequisites).size!==n.prerequisites.length)throw Error("Duplicate prerequisite: "+n.title);
  for(const id of n.prerequisites){const p=by.get(id);if(!p)throw Error("Missing prerequisite "+id);if(p.tier>=n.tier)throw Error("Prerequisites must occur at earlier stages: "+n.title);children.get(id).push(n.id)}
 }
-const ends=data.nodes.filter(n=>children.get(n.id).length===0);
+const recParents=new Set(data.nodes.flatMap(n=>n.recommended_prerequisites||[]));
+const ends=data.nodes.filter(n=>children.get(n.id).length===0&&!recParents.has(n.id));
 if(ends.length!==1)throw Error("Every branch must converge on exactly one final mastery concept.");
-const visited=new Set();function walk(id){if(visited.has(id))return;visited.add(id);by.get(id).prerequisites.forEach(walk)}walk(ends[0].id);
+const visited=new Set();function walk(id){if(visited.has(id))return;visited.add(id);const n=by.get(id);[...n.prerequisites,...(n.recommended_prerequisites||[])].forEach(walk)}walk(ends[0].id);
 if(visited.size!==data.nodes.length)throw Error("All concepts must connect to the final mastery concept.");
 return data;
 }
@@ -48,7 +49,10 @@ function stored(key){try{return JSON.parse(localStorage.getItem(key))}catch{retu
 let course=(()=>{try{return validate(stored(COURSE_STORE))}catch{return SAMPLE}})();
 let store=stored(STORE),progress=store&&store.title===course.title?store.levels||{}:course===SAMPLE?{observation:5,questions:5,comparison:5,evidence:3,synthesis:2}:{};
 let saved=stored("sdggold.saved.v4")||[],recent=stored("sdggold.recent.v4")||[],zoom=1,section="all",current=null,revealed=false;
-function save(){try{localStorage.setItem(STORE,JSON.stringify({title:course.title,levels:progress}));localStorage.setItem("sdggold.saved.v4",JSON.stringify(saved));localStorage.setItem("sdggold.recent.v4",JSON.stringify(recent))}catch(e){console.warn("Local storage unavailable",e)}}
+const emptyStudy=()=>({seen:{},provisional:{},retest:{},review:{},mocks:[],checkpoints:0,updated:0});
+let study=store&&store.title===course.title&&store.study?{...emptyStudy(),...store.study}:emptyStudy();
+const E=()=>window.SDGStudyEngine;
+function save(){study.updated=Date.now();try{localStorage.setItem(STORE,JSON.stringify({title:course.title,levels:progress,study}));localStorage.setItem("sdggold.saved.v4",JSON.stringify(saved));localStorage.setItem("sdggold.recent.v4",JSON.stringify(recent))}catch(e){console.warn("Local storage unavailable",e)}if(window.SDGGoldProgressSync)window.SDGGoldProgressSync.queue()}
 function level(id){return Math.max(0,Math.min(5,Number(progress[id])||0))}
 function get(id){return course.nodes.find(n=>n.id===id)}
 function unlocked(n){return n.prerequisites.every(id=>level(id)===5)}
@@ -215,14 +219,30 @@ $("milestoneDetail").textContent=next?"Unlock "+next.title+" ("+next.prerequisit
 function open(id){const n=get(id);if(!n)return;current=n;revealed=false;recent=[id,...recent.filter(x=>x!==id)].slice(0,30);save();renderPanel();$("panelLayer").classList.add("open");$("panelLayer").setAttribute("aria-hidden","false");$("closePanel").focus()}
 function closePanel(){$("panelLayer").classList.remove("open");$("panelLayer").setAttribute("aria-hidden","true");current=null;renderGraph()}
 function btn(text,action,alt=false){const b=mk("button","action"+(alt?" alt":""),text);b.addEventListener("click",action);return b}
-function advance(n,step){if(!unlocked(n)||level(n.id)!==step)return;progress[n.id]=step+1;save();revealed=false;refresh();renderPanel()}
-function quiz(n,source,step,body){
-const q=n[source]||n.test,box=mk("div","lesson-box"),feedback=mk("div");box.append(mk("h3",null,String(step+1).padStart(2,"0")+" · "+labels[step].toUpperCase()),mk("p",null,q.question));
+function advance(n,step){if(level(n.id)!==step)return;if(!unlocked(n)&&level(n.id)===0)return;
+ progress[n.id]=step+1;study.checkpoints++;
+ if(step===4){study.provisional[n.id]=true;
+  study.retest[n.id]={dueCheckpoints:study.checkpoints+3,dueTime:Date.now()+30*60000};}
+ save();revealed=false;refresh();renderPanel()}
+function markSeen(n,q){study.seen[E().questionKey(n.id,q)]=Date.now()}
+function retestDue(n){const r=study.retest[n.id];return !!r&&(study.checkpoints>=r.dueCheckpoints||Date.now()>=r.dueTime)}
+function reviewDue(n){const r=study.review[n.id];return !!r&&Date.now()>=r.due&&level(n.id)===5&&!study.provisional[n.id]}
+function decay(n){progress[n.id]=3;delete study.provisional[n.id];delete study.retest[n.id];
+ study.review[n.id]=E().nextReview(study.review[n.id],false,Date.now());save();refresh()}
+function quiz(n,source,step,body,exclude){
+const pick=E().pickQuestion(n,study.seen,exclude||[],source);
+const q=pick.question,box=mk("div","lesson-box"),feedback=mk("div");
+box.append(mk("h3",null,String(step+1).padStart(2,"0")+" · "+labels[step].toUpperCase()),mk("p",null,q.question));
+if(pick.exhausted)box.append(mk("small",null,"Unseen-question supply for this concept is exhausted; this is a repeat. Add more pool questions to the course package."));
 let submitted=false;
 q.choices.forEach((option,i)=>{const b=mk("button","option-answer",option);b.addEventListener("click",()=>{
-if(submitted)return;submitted=true;b.classList.add("chosen");const good=i===q.correct;
+if(submitted)return;submitted=true;b.classList.add("chosen");markSeen(n,q);save();
+const good=i===q.correct;
 feedback.replaceChildren(mk("div","notice"+(good?" good":""),(good?"✓ Correct! ":"Not quite. ")+(q.explanation||"")));
-feedback.append(btn(good?(step===4?"Fill Gold · Mastered ✦":"Continue →"):"Try Again",()=>good?advance(n,step):renderPanel(),!good));
+if(!good){const rem=mk("div","lesson-box");rem.append(mk("h3",null,"Review this part again"),mk("p",null,n.learn));
+ if(n.example)rem.append(mk("p",null,n.example));feedback.append(rem);}
+feedback.append(btn(good?(step===4?"Fill Gold · Provisional ✦":"Continue →"):"Retry with a different question",
+ ()=>{if(good)advance(n,step);else{body.replaceChildren();quiz(n,source,step,body,[E().questionKey(n.id,q)])}},!good));
 });box.append(b)});body.append(box,feedback);
 }
 function renderPanel(){
@@ -230,26 +250,149 @@ if(!current)return;const n=current,v=level(n.id),body=$("panelBody");body.replac
 $("panelTitle").textContent=n.title;$("panelTag").textContent="STAGE "+(n.tier+1)+" · "+(unlocked(n)?"UNLOCKED":"LOCKED");
 $("panelDots").replaceChildren(...Array.from({length:5},(_,i)=>mk("span",i<v?"done":"")));
 body.append(btn(saved.includes(n.id)?"★ Saved":"☆ Save Concept",()=>{saved=saved.includes(n.id)?saved.filter(x=>x!==n.id):[...saved,n.id];save();renderPanel();renderGraph()},true));
-if(!unlocked(n)){
-body.append(mk("div","notice","🔒 This path is locked. Finish EVERY required predecessor before continuing."));
+if(!unlocked(n)&&v===0){
+body.append(mk("div","notice","🔒 This path is locked. Finish EVERY required predecessor before continuing. Recommended prerequisites never lock a concept."));
 const box=mk("div","lesson-box");box.append(mk("h3",null,"Required concepts"));
 n.prerequisites.filter(id=>level(id)<5).forEach(id=>box.append(btn(get(id).title+" · "+level(id)+"/5",()=>open(id),true)));body.append(box);return;
 }
 if(v===5){
-const box=mk("div","lesson-box");box.append(mk("h3",null,"✦ Complete Mastery"),mk("p",null,"All five checkpoints are complete. Your gold pill unlocks descendants only when all of their other prerequisites are also mastered."),mk("p",null,n.learn));body.append(box,btn("Reset this path",()=>resetPath(n.id),true));return;
+const box=mk("div","lesson-box");
+if(study.provisional[n.id]){
+ box.append(mk("h3",null,"✦ Provisional Gold"),mk("p",null,retestDue(n)?
+  "Your delayed mixed retest is due. Answer one unseen question, mixed with other concepts, to make this mastery permanent. Failing returns this concept to Practice.":
+  "All five checkpoints are complete. Gold becomes permanent after a delayed mixed retest (after 3 more checkpoints or 30 minutes). Downstream concepts are unlocked meanwhile."));
+ body.append(box);
+ if(retestDue(n))body.append(btn("Take delayed retest →",()=>mixedSession([n],"retest")));
+}else{
+ box.append(mk("h3",null,"✦ Complete Mastery"),mk("p",null,"Permanent gold. Spaced review keeps it honest: a failed review returns this concept to Practice. Downstream concepts already started are never re-locked; unstarted ones wait until this is gold again."),mk("p",null,n.learn));
+ const r=study.review[n.id];
+ if(r)box.append(mk("small",null,reviewDue(n)?"Spaced review is due now.":"Next spaced review: "+new Date(r.due).toLocaleDateString()));
+ body.append(box);
+ if(reviewDue(n))body.append(btn("Take spaced review →",()=>mixedSession([n],"review")));
 }
-if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN — FOUNDATIONS"),mk("p",null,n.learn));if(n.example)box.append(mk("h3",null,"Everyday example"),mk("p",null,n.example));body.append(box,btn("I understand · Continue to Recall →",()=>advance(n,0)));return}
+body.append(btn("Reset this path",()=>resetPath(n.id),true));return;
+}
+if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN — FOUNDATIONS"),mk("p",null,n.learn));if(n.example)box.append(mk("h3",null,"Everyday example"),mk("p",null,n.example));
+ const rec=(n.recommended_prerequisites||[]).map(id=>get(id)).filter(Boolean);
+ if(rec.length)box.append(mk("small",null,"Recommended before this (not required): "+rec.map(x=>x.title+" "+level(x.id)+"/5").join(", ")));
+ body.append(box);
+ const check=E().learnCheck(n,course.nodes);
+ if(check){const fb=mk("div");box.append(mk("h3",null,"Check your understanding"),mk("p",null,check.question));
+  let done=false;check.choices.forEach((option,i)=>{const b=mk("button","option-answer",option);
+   b.addEventListener("click",()=>{if(done)return;done=true;b.classList.add("chosen");
+    const good=i===check.correct;
+    fb.replaceChildren(mk("div","notice"+(good?" good":""),good?"✓ Correct.":"Not quite — reread the lesson above, then try the check again."));
+    if(good)fb.append(btn("Continue to Recall →",()=>advance(n,0)));
+    else fb.append(btn("Try the check again",()=>renderPanel(),true));});
+   box.append(b)});body.append(fb);}
+ else body.append(btn("Continue to Recall →",()=>advance(n,0)));
+ return}
 if(v===1){
-const box=mk("div","lesson-box");box.append(mk("h3",null,"02 · REINFORCE — FLASHCARD"),mk("p",null,n.reinforce.question));if(revealed)box.append(mk("div","notice good",n.reinforce.answer));
-body.append(box,btn(revealed?"Hide Answer":"Reveal Answer",()=>{revealed=!revealed;renderPanel()},true));
-if(revealed)body.append(btn("I recalled it · Continue to Practice →",()=>advance(n,1)));return;
+const box=mk("div","lesson-box");box.append(mk("h3",null,"02 · RECALL — TYPE IT FROM MEMORY"),mk("p",null,n.reinforce.question),
+ mk("small",null,"Type the answer in your own words. It is checked against the key terms — clicking through does not count."));
+const input=mk("textarea","recall-input");input.placeholder="Type your answer from memory…";input.setAttribute("aria-label","Type your recall answer");
+const fb=mk("div");box.append(input);body.append(box,fb);
+body.append(btn("Check my answer",()=>{
+ const graded=E().gradeRecall(input.value,n.reinforce.answer);
+ if(graded.pass){fb.replaceChildren(mk("div","notice good","✓ Recalled. Key terms matched: "+graded.matched.join(", ")+"."));
+  fb.append(btn("Continue to Practice →",()=>advance(n,1)));}
+ else{fb.replaceChildren(mk("div","notice","Not yet — missing key ideas: "+graded.missing.slice(0,6).join(", ")+". Reread the lesson, then type it again."));
+  fb.append(btn("Reread the lesson",()=>{progress[n.id]=0;save();refresh();renderPanel()},true));}
+}));
+body.append(btn(revealed?"Hide Answer":"Reveal Answer (then still type it)",()=>{revealed=!revealed;renderPanel()},true));
+if(revealed)body.append(mk("div","notice good",n.reinforce.answer));
+return;
 }
 quiz(n,v===2?"practice":v===3?"test":"review",v,body);
 }
 function resetPath(id){
 const set=new Set([id]);let changed=true;while(changed){changed=false;for(const n of course.nodes)if(!set.has(n.id)&&n.prerequisites.some(p=>set.has(p))){set.add(n.id);changed=true}}
 if(!confirm("Reset "+set.size+" concept(s), including all downstream dependents?"))return;
-set.forEach(x=>delete progress[x]);save();refresh();renderPanel();
+set.forEach(x=>{delete progress[x];delete study.provisional[x];delete study.retest[x];delete study.review[x]});save();refresh();renderPanel();
+}
+function mixedSession(nodes,kind){
+ const queue=nodes.slice();let index=0;
+ modal(kind==="retest"?"Delayed Mixed Retest":"Spaced Review",body=>{
+  const render=()=>{
+   body.replaceChildren();
+   if(index>=queue.length){body.append(mk("p",null,"Session complete."),btn("Back to tree",closeModal));refresh();return}
+   const n=queue[index],pick=E().pickQuestion(n,study.seen,[],"review"),q=pick.question;
+   body.append(mk("p",null,(index+1)+" / "+queue.length+" · "+n.title));
+   if(pick.exhausted)body.append(mk("small",null,"Unseen supply exhausted for this concept; this question is a repeat."));
+   body.append(mk("p",null,q.question));
+   const fb=mk("div");let done=false;
+   q.choices.forEach((option,i)=>{const b=mk("button","option-answer",option);
+    b.addEventListener("click",()=>{if(done)return;done=true;b.classList.add("chosen");markSeen(n,q);
+     const good=i===q.correct;
+     if(kind==="retest"){
+      if(good){delete study.provisional[n.id];delete study.retest[n.id];
+       study.review[n.id]=E().initialReview(Date.now());}
+      else decay(n);
+     }else{
+      if(good)study.review[n.id]=E().nextReview(study.review[n.id],true,Date.now());
+      else decay(n);
+     }
+     save();refresh();
+     fb.replaceChildren(mk("div","notice"+(good?" good":""),
+      (good?"✓ Correct. ":"Not quite. ")+(q.explanation||"")+
+      (good?"":kind==="retest"?" This concept returns to Practice (3/5).":" This concept decays to Practice (3/5); started downstream concepts stay open.")));
+     fb.append(btn(index+1>=queue.length?"Finish":"Next →",()=>{index++;render()}));
+    });body.append(b)});
+   body.append(fb);
+  };render();
+ });
+}
+function dueNodes(){return{
+ retest:course.nodes.filter(n=>level(n.id)===5&&study.provisional[n.id]&&retestDue(n)),
+ review:course.nodes.filter(n=>reviewDue(n))}}
+function mockExam(){
+ const blueprint=course.course?.exam_blueprint||{total_questions:37,minutes:90,domains:[]};
+ const built=E().buildMock(course.nodes,blueprint,study.seen);
+ if(!built.questions.length){modal("Mock Exam",b=>b.append(mk("p",null,"This course has no questions to build a mock from yet.")));return}
+ const answers=new Array(built.questions.length).fill(null),flagged=new Set();
+ let index=0,remaining=blueprint.minutes*60,timer=null,submitted=false;
+ modal("Mock Exam",body=>{
+  const finish=()=>{
+   if(submitted)return;submitted=true;clearInterval(timer);
+   built.questions.forEach((q,i)=>{const n=get(q.node_id);if(n)markSeen(n,q)});
+   const score=E().scoreMock(built.questions,answers,blueprint);
+   study.mocks.push({at:Date.now(),...score});save();refresh();
+   body.replaceChildren(mk("h3",null,"Score: "+score.correct+" / "+score.total+" · "+score.pct+"%"));
+   const ready=E().readiness(study.mocks);
+   body.append(mk("p",null,ready.rule),mk("p",null,ready.ready?"✓ Exam-ready by that rule.":"Not exam-ready yet: "+ready.passes+" passing full mock(s) so far."));
+   for(const row of score.breakdown)body.append(mk("p",null,row.title+": "+row.correct+"/"+row.total+" · "+row.pct+"%"+(row.pct<80?" — weak area":"")));
+   const missed=built.questions.map((q,i)=>[q,i]).filter(([q,i])=>answers[i]!==q.correct);
+   if(missed.length){body.append(mk("h3",null,"Missed questions — study these concepts"));
+    for(const [q] of missed){const n=get(q.node_id);if(n)body.append(btn(n.title+" · "+level(n.id)+"/5",()=>{closeModal();open(n.id)},true))}}
+   body.append(btn("Back to tree",closeModal));
+  };
+  const render=()=>{
+   body.replaceChildren();
+   const q=built.questions[index];
+   const meta=mk("div","mock-meta");
+   const clock=mk("span",null,"⏱ "+Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0"));
+   clock.id="mockClock";
+   meta.append(clock,mk("span",null,"Question "+(index+1)+" / "+built.questions.length),
+    mk("span",null,"Answered "+answers.filter(a=>a!==null).length));
+   body.append(meta);
+   if(built.exhausted)body.append(mk("small",null,"Note: unseen-question supply ran out ("+built.reused+" repeat question(s) included). Treat this score as practice, not proof."));
+   body.append(mk("p",null,q.question));
+   q.choices.forEach((option,i)=>{const b=mk("button","option-answer"+(answers[index]===i?" chosen":""),option);
+    b.addEventListener("click",()=>{answers[index]=i;render()});body.append(b)});
+   const navRow=mk("div","mock-nav");
+   built.questions.forEach((_,i)=>{const b=mk("button",(i===index?"current ":"")+(flagged.has(i)?"flagged ":"")+(answers[i]!==null?"answered":""),String(i+1));
+    b.type="button";b.addEventListener("click",()=>{index=i;render()});navRow.append(b)});
+   body.append(navRow);
+   body.append(btn(flagged.has(index)?"Unflag":"Flag for review",()=>{flagged.has(index)?flagged.delete(index):flagged.add(index);render()},true));
+   if(index>0)body.append(btn("← Previous",()=>{index--;render()},true));
+   if(index+1<built.questions.length)body.append(btn("Next →",()=>{index++;render()}));
+   body.append(btn("Submit exam",()=>{if(answers.some(a=>a===null)&&!confirm("Some questions are unanswered. Submit anyway?"))return;finish()}));
+  };
+  timer=setInterval(()=>{remaining--;const c=$("mockClock");
+   if(c)c.textContent="⏱ "+Math.floor(Math.max(0,remaining)/60)+":"+String(Math.max(0,remaining)%60).padStart(2,"0");
+   if(remaining<=0)finish()},1000);
+  render();
+ });
 }
 function modal(title,fill){$("modalTitle").textContent=title;$("modalBody").replaceChildren();fill($("modalBody"));$("modalLayer").classList.add("open");$("modalLayer").setAttribute("aria-hidden","false")}
 function closeModal(){$("modalLayer").classList.remove("open");$("modalLayer").setAttribute("aria-hidden","true")}
@@ -267,11 +410,11 @@ function importCourse(){
 }
 function options(){
 modal("Tree Options",body=>{
-body.append(mk("p",null,"Gold mastery requires five consecutive learning checkpoints. No descendant can unlock until EVERY required ancestor is gold."));
+body.append(mk("p",null,"Gold requires five verified checkpoints plus a delayed mixed retest. Genuine prerequisites lock descendants; recommended prerequisites only suggest an order and never lock."));
 body.append(btn("Settings · Templates & Examples",()=>{closeModal();window.SDGReferenceSettings?.open()}),btn("Import / Update Course",importCourse),btn("Export Course",exportCourse,true),btn("Fit to Screen",()=>{closeModal();fitTree()},true));
-body.append(btn("Reset All Progress",()=>{if(confirm("Clear all progress?")){progress={};save();refresh();closeModal()}},true));
-body.append(btn("Restore Sample Course",()=>{if(confirm("Restore sample course and demo progress?")){course=SAMPLE;progress={observation:5,questions:5,comparison:5,evidence:3,synthesis:2};saved=[];recent=[];localStorage.removeItem(COURSE_STORE);save();refresh();closeModal();fitTree()}},true));
-body.append(mk("p",null,"Sample gold progress is demonstration data. Course import runs through Import Studio, which also supports Google sign-in and versioned Supabase course storage. Learning progress is stored locally."));
+body.append(btn("Reset All Progress",()=>{if(confirm("Clear all progress?")){progress={};study=emptyStudy();save();refresh();closeModal()}},true));
+body.append(btn("Restore Sample Course",()=>{if(confirm("Restore sample course and demo progress?")){course=SAMPLE;progress={observation:5,questions:5,comparison:5,evidence:3,synthesis:2};study=emptyStudy();saved=[];recent=[];localStorage.removeItem(COURSE_STORE);save();refresh();closeModal();fitTree()}},true));
+body.append(mk("p",null,"Sample gold progress is demonstration data. Course import runs through Import Studio with Somniel sign-in and versioned Supabase course storage. Progress syncs to your Somniel account when signed in and always works offline in this browser."));
 });
 }
 function setSection(s){section=s;document.querySelectorAll(".sidebutton").forEach(b=>b.classList.toggle("active",b.dataset.section===s));renderGraph();if(s==="saved"&&!saved.length)modal("Saved Concepts",b=>b.append(mk("p",null,"Open a concept and click Save Concept to add it here.")))}
@@ -281,8 +424,19 @@ if(view==="studio"){window.SDGCourseStudio?.open();return}
 window.SDGCourseStudio?.close();
 if(view==="progression"){closeModal();return}
 if(view==="learn"||view==="practice"){const n=focus();if(n)open(n.id);else modal("Course Complete",b=>b.append(mk("p",null,"All concepts are mastered.")));return}
-if(view==="review")modal("Review",b=>{const list=course.nodes.filter(n=>level(n.id)>0);if(!list.length)b.append(mk("p",null,"Begin learning to create a review list."));list.forEach(n=>b.append(btn(n.title+" · "+level(n.id)+"/5",()=>{closeModal();open(n.id)},true)))});
-if(view==="insights")modal("Insights",b=>{const mastered=course.nodes.filter(n=>level(n.id)===5).length;b.append(mk("p",null,mastered+" of "+course.nodes.length+" concepts mastered. Every node follows Learn → Recall → Practice → Test → Mastery Review."))});
+if(view==="mock"){mockExam();return}
+if(view==="review"){const due=dueNodes();
+ if(due.retest.length||due.review.length){mixedSession([...due.retest,...due.review],due.retest.length?"retest":"review");return}
+ modal("Review",b=>{b.append(mk("p",null,"No retests or spaced reviews are due right now. Provisional gold becomes permanent after its delayed mixed retest; permanent gold returns for spaced review on an expanding schedule."));
+  const list=course.nodes.filter(n=>level(n.id)>0);
+  list.forEach(n=>b.append(btn(n.title+" · "+level(n.id)+"/5"+(study.provisional[n.id]?" · provisional":""),()=>{closeModal();open(n.id)},true)))});return}
+if(view==="insights")modal("Insights",b=>{const mastered=course.nodes.filter(n=>level(n.id)===5).length;
+ const permanent=course.nodes.filter(n=>level(n.id)===5&&!study.provisional[n.id]).length;
+ const due=dueNodes(),ready=E().readiness(study.mocks);
+ b.append(mk("p",null,mastered+" of "+course.nodes.length+" concepts gold ("+permanent+" permanent). Every node follows Learn → Recall → Practice → Test → Mastery Review, then a delayed mixed retest."),
+  mk("p",null,"Due now: "+due.retest.length+" retest(s), "+due.review.length+" spaced review(s)."),
+  mk("p",null,ready.rule),
+  mk("p",null,ready.attempts?("Mock history: "+study.mocks.map(m=>m.pct+"%").join(", ")+". "+(ready.ready?"✓ Exam-ready.":"Not exam-ready yet.")):"No mock exams taken yet."))});
 }
 // Zoom transforms the already-rendered graph without rebuilding hundreds of nodes.
  // Wheel/pinch zoom stays anchored to the pointer. The Fit control resets the view.
@@ -346,12 +500,18 @@ $("treeOptions").addEventListener("click",options);
 initSidebar();
 window.SDGTreeGestures.attach({viewport:$("viewport"),getZoom:()=>zoom,setZoom});
 $("settingsButton").addEventListener("click",()=>window.SDGReferenceSettings?.open());$("zoomFit").addEventListener("click",fitTree);
-$("account").addEventListener("click",()=>modal("Local Learning Profile",b=>b.append(mk("p",null,"Progress is stored in this browser. Google login is planned but not active."))));
+$("account").addEventListener("click",()=>modal("Learning Profile",b=>{
+ const sync=window.SDGGoldProgressSync;
+ b.append(mk("p",null,sync?sync.statusText():"Progress is stored in this browser and syncs to your Somniel account when you sign in."));
+ b.append(btn("Sign in with Somniel",()=>{closeModal();window.SDGGoldSomniel?.open()},true));
+ if(sync)b.append(btn("Sync progress now",async()=>{await sync.syncNow(true);closeModal();refresh()},true));
+}));
 $("notifications").addEventListener("click",()=>modal("Notifications",b=>b.append(mk("p",null,"No new notifications. Your next milestone is shown in the progress footer."))));
 function sanitizeProgress(){
   const previous=JSON.stringify(progress);
   for(const n of [...course.nodes].sort((a,b)=>a.tier-b.tier)){
-    if(n.prerequisites.some(id=>level(id)!==5))delete progress[n.id];
+    // Started concepts are never re-locked by a decayed prerequisite.
+    if(level(n.id)===0&&n.prerequisites.some(id=>level(id)!==5))delete progress[n.id];
   }
   if(previous!==JSON.stringify(progress))save();
 }
@@ -388,7 +548,7 @@ window.SDGGoldAcceptCourse=async function(candidate){
     if(serial.length>2000000)throw Error("Browser storage cannot hold this large course. Enable IndexedDB or free browser storage and retry.");
     localStorage.setItem(COURSE_STORE,serial);
   }
-  course=next;progress=accepted;
+  course=next;progress=accepted;if(!preserve)study=emptyStudy();
   saved=saved.filter(id=>next.nodes.some(n=>n.id===id));
   recent=recent.filter(id=>next.nodes.some(n=>n.id===id));
   sanitizeProgress();save();
@@ -405,6 +565,7 @@ async function restoreLargeCourse(){
     course=candidate;
     const cached=stored(STORE);
     progress=cached?.title===candidate.title?cached.levels||{}:{};
+    if(cached?.title===candidate.title&&cached.study)study={...emptyStudy(),...cached.study};
     sanitizeProgress();refresh();requestAnimationFrame(fitTree);
   }catch(e){console.warn("IndexedDB course restoration unavailable",e)}
 }
@@ -412,3 +573,9 @@ validate(SAMPLE);sanitizeProgress();refresh();requestAnimationFrame(fitTree);
 void restoreLargeCourse();
 if(new URLSearchParams(location.search).has("course"))requestAnimationFrame(()=>nav("studio"));
 if("serviceWorker" in navigator&&location.protocol==="https:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(e=>console.warn("Offline installation unavailable",e)))}
+
+window.SDGGoldState={get course(){return course},get progress(){return progress},get study(){return study},
+ applyRemote(remote){if(!remote||remote.title!==course.title)return false;
+  progress=remote.levels||{};study={...emptyStudy(),...(remote.study||{})};
+  sanitizeProgress();save();refresh();return true},
+ snapshot(){return {title:course.title,course_id:course.course?.course_id||null,levels:progress,study,updated:study.updated||Date.now()}}};

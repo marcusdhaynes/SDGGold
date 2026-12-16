@@ -1,6 +1,7 @@
 // SDGGold versioned course library. Deterministic storage only — NO AI/model calls.
 // Public READ operations are available anonymously; every WRITE requires verified Supabase Auth.
-// All SQL is confined to app_sdggold.course_documents and app_sdggold.course_revisions.
+// All SQL is confined to app_sdggold.course_documents, app_sdggold.course_revisions
+// and app_sdggold.progress_documents.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import postgres from "npm:postgres@3.4.5";
@@ -62,7 +63,7 @@ function courseCheck(p){
  const roots=[];
  for(const n of p.nodes){
   if(new Set(n.prerequisites).size!==n.prerequisites.length)throw Error("Duplicate prerequisite: "+n.id);
-  if(!n.prerequisites.length){if(n.tier!==0)throw Error("A foundation must be in tier 0.");roots.push(n.id)}
+  if(!n.prerequisites.length){if(n.tier!==0&&!(n.recommended_prerequisites||[]).length)throw Error("A foundation must be in tier 0.");roots.push(n.id)}
   else if(n.tier===0)throw Error("Tier-zero node cannot have prerequisites.");
   for(const id of n.prerequisites){
    const parent=ids.get(id);
@@ -72,11 +73,12 @@ function courseCheck(p){
   }
  }
  if(!roots.length)throw Error("No fundamental starting concepts.");
- const ends=p.nodes.filter(n=>!deps.has(n.id));
+ const recDeps=new Set(p.nodes.flatMap(n=>n.recommended_prerequisites||[]));
+ const ends=p.nodes.filter(n=>!deps.has(n.id)&&!recDeps.has(n.id));
  if(ends.length!==1||ends[0].id!==p.course.mastery_node_id||ends[0].kind!=="milestone")throw Error("All paths must converge at a single declared mastery milestone.");
  if(new Set(ends[0].outcome_ids).size!==outcomes.size)throw Error("Final mastery must assess every declared outcome.");
  const seen=new Set();
- function visit(id){if(seen.has(id))return;seen.add(id);for(const parent of ids.get(id).prerequisites)visit(parent)}
+ function visit(id){if(seen.has(id))return;seen.add(id);const n=ids.get(id);for(const parent of [...n.prerequisites,...(n.recommended_prerequisites||[])])if(ids.has(parent))visit(parent)}
  visit(ends[0].id);
  if(seen.size!==p.nodes.length)throw Error("One or more concept tracks do not reach the final mastery milestone.");
  return true;
@@ -124,6 +126,13 @@ Deno.serve(async(req)=>{
    const revisions=await sql.unsafe("select version,package,saved_at from app_sdggold.course_revisions where course_id=$1::uuid and version=$2",[id,version]);
    return revisions.length?send(req,200,{revision:revisions[0]}):send(req,404,{error:"Revision not found."});
   }
+  if(req.method==="GET"&&action==="progress"){
+   if(!uid)return send(req,401,{error:"Sign in to sync progress."});
+   const key=url.searchParams.get("course_key")||"";
+   if(!KEY.test(key))return send(req,400,{error:"Invalid course key."});
+   const rows=await sql.unsafe("select course_key,snapshot,client_updated,updated_at from app_sdggold.progress_documents where owner_id=$1::uuid and course_key=$2",[uid,key]);
+   return send(req,200,{progress:rows.length?rows[0]:null});
+  }
   if(req.method!=="POST")return send(req,400,{error:"Unknown request."});
   if(!uid)return send(req,401,{error:"Sign in with Google to save, update or delete courses."});
   const length=Number(req.headers.get("content-length")||0);
@@ -161,6 +170,22 @@ Deno.serve(async(req)=>{
     return {id,version,visibility,course_key:key};
    });
    return result.conflict?send(req,409,{error:"Cloud version conflict. Reload or review existing version before updating.",...result}):send(req,200,{saved:true,...result});
+  }
+  if(action==="progress_save"){
+   const key=String(payload.course_key||""),snapshot=payload.snapshot;
+   const clientUpdated=Number(payload.client_updated||0);
+   if(!KEY.test(key)||!snapshot||typeof snapshot!=="object"||!Number.isFinite(clientUpdated))
+    return send(req,400,{error:"Invalid progress snapshot."});
+   if(JSON.stringify(snapshot).length>2000000)return send(req,413,{error:"Progress snapshot too large."});
+   const existing=await sql.unsafe("select course_key,snapshot,client_updated,updated_at from app_sdggold.progress_documents where owner_id=$1::uuid and course_key=$2",[uid,key]);
+   if(existing.length&&Number(existing[0].client_updated)>clientUpdated)
+    return send(req,409,{error:"A newer progress copy exists.",progress:existing[0]});
+   const rows=await sql.unsafe(
+    "insert into app_sdggold.progress_documents(owner_id,course_key,snapshot,client_updated,updated_at) values($1::uuid,$2,$3::jsonb,$4,now()) "+
+    "on conflict(owner_id,course_key) do update set snapshot=excluded.snapshot,client_updated=excluded.client_updated,updated_at=now() "+
+    "returning course_key,client_updated,updated_at",
+    [uid,key,JSON.stringify(snapshot),clientUpdated]);
+   return send(req,200,{saved:true,...rows[0]});
   }
   if(action==="delete"){
    const id=String(payload.id||"");if(!UUID.test(id))return send(req,400,{error:"Invalid course ID."});

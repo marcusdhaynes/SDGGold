@@ -88,3 +88,12 @@ Imported packages and pending batch inputs are cached in local IndexedDB; the in
 Open GitHub Actions: https://github.com/marcusdhaynes/SDGGold/actions
 
 The workflow checks JavaScript syntax, the full canonical example, published JSONL batch set, package validation rules, graph non-skipping properties, and a synthetic 1,000-node course. It cannot establish that external ChatGPT's source interpretations are correct. If Google sign-in fails, confirm the provider and redirect setup rather than adding any secret to the public repository.
+
+## Exam readiness: question pools, blueprint, mastery, review, mocks
+
+- Packages may declare `course.exam_blueprint` (`total_questions`, `minutes`, weighted `domains` summing to 100), per-node `competency_id`, a per-node `question_pool` (minimum 3 extra scenario questions), and `recommended_prerequisites` (ordering only, never locking). Older v2 packages without these fields still import; the validator warns where pools/tags are missing.
+- Learn ends with a checked summary question; Recall is typed and graded against key terms. Wrong checkpoint answers show remediation and retry with a **different unseen** pool question.
+- Completing Mastery Review gives provisional gold; a delayed mixed retest (after 3 more checkpoints or 30 minutes) makes it permanent. Failing returns the concept to Practice.
+- Permanent gold enters spaced review (1, 3, 7, 14, 30, 60 days). Failed review decays the concept to Practice; already-started downstream concepts stay open.
+- **Mock Exam** draws unseen questions allocated by blueprint weights, runs timed with flagging and no feedback until submission, then reports per-competency diagnostics and routes missed questions back to their concepts. Exam-ready means at least two full mocks at 80%+ with the latest also 80%+.
+- Progress syncs to the student's Somniel account when signed in (stored only in `app_sdggold`), works offline in the browser, and a newer copy from another device wins with the older local copy backed up rather than silently overwritten.

@@ -24,7 +24,28 @@
         "title": "Explain using evidence",
         "description": "Build limited, evidence-based explanations and transfer the method to unfamiliar situations."
       }
-    ]
+    ],
+    "exam_blueprint": {
+      "total_questions": 10,
+      "minutes": 15,
+      "domains": [
+        {
+          "id": "observe",
+          "title": "Observe and Measure",
+          "weight": 40
+        },
+        {
+          "id": "inquire",
+          "title": "Question and Predict",
+          "weight": 30
+        },
+        {
+          "id": "integrate",
+          "title": "Evidence and Explanation",
+          "weight": 30
+        }
+      ]
+    }
   },
   "tracks": [
     {
@@ -203,6 +224,48 @@
           "source_id": "example-source",
           "locator": "Section O"
         }
+      ],
+      "competency_id": "observe",
+      "question_pool": [
+        {
+          "id": "observe-pool-1",
+          "question": "A learner faces a new situation that calls for notice what is really there. Which response best applies it?",
+          "choices": [
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+            "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+            "No. It is a checkable expectation that must be compared with observations."
+          ],
+          "correct": 0,
+          "explanation": "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "observe-pool-2",
+          "question": "Which statement would a student who understands notice what is really there defend?",
+          "choices": [
+            "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+            "No. It is a checkable expectation that must be compared with observations."
+          ],
+          "correct": 1,
+          "explanation": "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "observe-pool-3",
+          "question": "A classmate is confused about notice what is really there. Which explanation should you give?",
+          "choices": [
+            "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+            "No. It is a checkable expectation that must be compared with observations.",
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated."
+          ],
+          "correct": 2,
+          "explanation": "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+          "competency_id": "observe",
+          "stage": "pool"
+        }
       ]
     },
     {
@@ -261,6 +324,48 @@
         {
           "source_id": "example-source",
           "locator": "Section Q"
+        }
+      ],
+      "competency_id": "inquire",
+      "question_pool": [
+        {
+          "id": "ask-pool-1",
+          "question": "A learner faces a new situation that calls for ask an investigable question. Which response best applies it?",
+          "choices": [
+            "Different methods can create a false difference, while consistent methods make results meaningful.",
+            "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons."
+          ],
+          "correct": 1,
+          "explanation": "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+          "competency_id": "inquire",
+          "stage": "pool"
+        },
+        {
+          "id": "ask-pool-2",
+          "question": "Which statement would a student who understands ask an investigable question defend?",
+          "choices": [
+            "Different methods can create a false difference, while consistent methods make results meaningful.",
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+            "It names a phenomenon and can be explored through observations, comparisons, or tests."
+          ],
+          "correct": 2,
+          "explanation": "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+          "competency_id": "inquire",
+          "stage": "pool"
+        },
+        {
+          "id": "ask-pool-3",
+          "question": "A classmate is confused about ask an investigable question. Which explanation should you give?",
+          "choices": [
+            "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+            "Different methods can create a false difference, while consistent methods make results meaningful.",
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons."
+          ],
+          "correct": 0,
+          "explanation": "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+          "competency_id": "inquire",
+          "stage": "pool"
         }
       ]
     },
@@ -326,6 +431,48 @@
           "source_id": "example-source",
           "locator": "Section C"
         }
+      ],
+      "competency_id": "observe",
+      "question_pool": [
+        {
+          "id": "compare-pool-1",
+          "question": "A learner faces a new situation that calls for make a meaningful comparison. Which response best applies it?",
+          "choices": [
+            "No. It is a checkable expectation that must be compared with observations.",
+            "It makes the effect of that condition easier to distinguish from other possible causes.",
+            "Different methods can create a false difference, while consistent methods make results meaningful."
+          ],
+          "correct": 2,
+          "explanation": "Different methods can create a false difference, while consistent methods make results meaningful.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "compare-pool-2",
+          "question": "Which statement would a student who understands make a meaningful comparison defend?",
+          "choices": [
+            "Different methods can create a false difference, while consistent methods make results meaningful.",
+            "No. It is a checkable expectation that must be compared with observations.",
+            "It makes the effect of that condition easier to distinguish from other possible causes."
+          ],
+          "correct": 0,
+          "explanation": "Different methods can create a false difference, while consistent methods make results meaningful.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "compare-pool-3",
+          "question": "A classmate is confused about make a meaningful comparison. Which explanation should you give?",
+          "choices": [
+            "No. It is a checkable expectation that must be compared with observations.",
+            "Different methods can create a false difference, while consistent methods make results meaningful.",
+            "It makes the effect of that condition easier to distinguish from other possible causes."
+          ],
+          "correct": 1,
+          "explanation": "Different methods can create a false difference, while consistent methods make results meaningful.",
+          "competency_id": "observe",
+          "stage": "pool"
+        }
       ]
     },
     {
@@ -389,6 +536,48 @@
           "source_id": "example-source",
           "locator": "Section P"
         }
+      ],
+      "competency_id": "inquire",
+      "question_pool": [
+        {
+          "id": "predict-pool-1",
+          "question": "A learner faces a new situation that calls for make a testable prediction. Which response best applies it?",
+          "choices": [
+            "No. It is a checkable expectation that must be compared with observations.",
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+            "No. Record observed results faithfully and investigate differences or possible mistakes."
+          ],
+          "correct": 0,
+          "explanation": "No. It is a checkable expectation that must be compared with observations.",
+          "competency_id": "inquire",
+          "stage": "pool"
+        },
+        {
+          "id": "predict-pool-2",
+          "question": "Which statement would a student who understands make a testable prediction defend?",
+          "choices": [
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+            "No. It is a checkable expectation that must be compared with observations.",
+            "No. Record observed results faithfully and investigate differences or possible mistakes."
+          ],
+          "correct": 1,
+          "explanation": "No. It is a checkable expectation that must be compared with observations.",
+          "competency_id": "inquire",
+          "stage": "pool"
+        },
+        {
+          "id": "predict-pool-3",
+          "question": "A classmate is confused about make a testable prediction. Which explanation should you give?",
+          "choices": [
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+            "No. Record observed results faithfully and investigate differences or possible mistakes.",
+            "No. It is a checkable expectation that must be compared with observations."
+          ],
+          "correct": 2,
+          "explanation": "No. It is a checkable expectation that must be compared with observations.",
+          "competency_id": "inquire",
+          "stage": "pool"
+        }
       ]
     },
     {
@@ -432,7 +621,7 @@
           "70 mL"
         ],
         "correct": 1,
-        "explanation": "Subtract final from initial: 100 − 70 = 30 mL."
+        "explanation": "Subtract final from initial: 100 \u2212 70 = 30 mL."
       },
       "review": {
         "question": "Two trials give 30 mL and 31 mL lost. Which record is best?",
@@ -451,6 +640,48 @@
         {
           "source_id": "example-source",
           "locator": "Section M"
+        }
+      ],
+      "competency_id": "observe",
+      "question_pool": [
+        {
+          "id": "measure-pool-1",
+          "question": "A learner faces a new situation that calls for measure rather than guess. Which response best applies it?",
+          "choices": [
+            "It makes the effect of that condition easier to distinguish from other possible causes.",
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits."
+          ],
+          "correct": 1,
+          "explanation": "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "measure-pool-2",
+          "question": "Which statement would a student who understands measure rather than guess defend?",
+          "choices": [
+            "It makes the effect of that condition easier to distinguish from other possible causes.",
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons."
+          ],
+          "correct": 2,
+          "explanation": "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "measure-pool-3",
+          "question": "A classmate is confused about measure rather than guess. Which explanation should you give?",
+          "choices": [
+            "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+            "It makes the effect of that condition easier to distinguish from other possible causes.",
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits."
+          ],
+          "correct": 0,
+          "explanation": "A number without a unit may not identify what quantity was measured or allow fair comparisons.",
+          "competency_id": "observe",
+          "stage": "pool"
         }
       ]
     },
@@ -518,6 +749,48 @@
           "source_id": "example-source",
           "locator": "Section T"
         }
+      ],
+      "competency_id": "observe",
+      "question_pool": [
+        {
+          "id": "test-pool-1",
+          "question": "A learner faces a new situation that calls for design a fair test. Which response best applies it?",
+          "choices": [
+            "No. Record observed results faithfully and investigate differences or possible mistakes.",
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+            "It makes the effect of that condition easier to distinguish from other possible causes."
+          ],
+          "correct": 2,
+          "explanation": "It makes the effect of that condition easier to distinguish from other possible causes.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "test-pool-2",
+          "question": "Which statement would a student who understands design a fair test defend?",
+          "choices": [
+            "It makes the effect of that condition easier to distinguish from other possible causes.",
+            "No. Record observed results faithfully and investigate differences or possible mistakes.",
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations."
+          ],
+          "correct": 0,
+          "explanation": "It makes the effect of that condition easier to distinguish from other possible causes.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "test-pool-3",
+          "question": "A classmate is confused about design a fair test. Which explanation should you give?",
+          "choices": [
+            "No. Record observed results faithfully and investigate differences or possible mistakes.",
+            "It makes the effect of that condition easier to distinguish from other possible causes.",
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations."
+          ],
+          "correct": 1,
+          "explanation": "It makes the effect of that condition easier to distinguish from other possible causes.",
+          "competency_id": "observe",
+          "stage": "pool"
+        }
       ]
     },
     {
@@ -581,6 +854,48 @@
         {
           "source_id": "example-source",
           "locator": "Section R"
+        }
+      ],
+      "competency_id": "observe",
+      "question_pool": [
+        {
+          "id": "record-pool-1",
+          "question": "A learner faces a new situation that calls for record every result. Which response best applies it?",
+          "choices": [
+            "No. Record observed results faithfully and investigate differences or possible mistakes.",
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations."
+          ],
+          "correct": 0,
+          "explanation": "No. Record observed results faithfully and investigate differences or possible mistakes.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "record-pool-2",
+          "question": "Which statement would a student who understands record every result defend?",
+          "choices": [
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+            "No. Record observed results faithfully and investigate differences or possible mistakes.",
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations."
+          ],
+          "correct": 1,
+          "explanation": "No. Record observed results faithfully and investigate differences or possible mistakes.",
+          "competency_id": "observe",
+          "stage": "pool"
+        },
+        {
+          "id": "record-pool-3",
+          "question": "A classmate is confused about record every result. Which explanation should you give?",
+          "choices": [
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+            "No. Record observed results faithfully and investigate differences or possible mistakes."
+          ],
+          "correct": 2,
+          "explanation": "No. Record observed results faithfully and investigate differences or possible mistakes.",
+          "competency_id": "observe",
+          "stage": "pool"
         }
       ]
     },
@@ -647,6 +962,48 @@
           "source_id": "example-source",
           "locator": "Section E"
         }
+      ],
+      "competency_id": "integrate",
+      "question_pool": [
+        {
+          "id": "evidence-pool-1",
+          "question": "A learner faces a new situation that calls for use results as evidence. Which response best applies it?",
+          "choices": [
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated."
+          ],
+          "correct": 1,
+          "explanation": "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+          "competency_id": "integrate",
+          "stage": "pool"
+        },
+        {
+          "id": "evidence-pool-2",
+          "question": "Which statement would a student who understands use results as evidence defend?",
+          "choices": [
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits."
+          ],
+          "correct": 2,
+          "explanation": "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+          "competency_id": "integrate",
+          "stage": "pool"
+        },
+        {
+          "id": "evidence-pool-3",
+          "question": "A classmate is confused about use results as evidence. Which explanation should you give?",
+          "choices": [
+            "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated."
+          ],
+          "correct": 0,
+          "explanation": "It is relevant to the question, obtained in a checkable way and interpreted with awareness of its limits.",
+          "competency_id": "integrate",
+          "stage": "pool"
+        }
       ]
     },
     {
@@ -709,6 +1066,48 @@
         {
           "source_id": "example-source",
           "locator": "Section X"
+        }
+      ],
+      "competency_id": "integrate",
+      "question_pool": [
+        {
+          "id": "explain-pool-1",
+          "question": "A learner faces a new situation that calls for explain with reasons. Which response best applies it?",
+          "choices": [
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+            "It names a phenomenon and can be explored through observations, comparisons, or tests.",
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations."
+          ],
+          "correct": 2,
+          "explanation": "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+          "competency_id": "integrate",
+          "stage": "pool"
+        },
+        {
+          "id": "explain-pool-2",
+          "question": "Which statement would a student who understands explain with reasons defend?",
+          "choices": [
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+            "It names a phenomenon and can be explored through observations, comparisons, or tests."
+          ],
+          "correct": 0,
+          "explanation": "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+          "competency_id": "integrate",
+          "stage": "pool"
+        },
+        {
+          "id": "explain-pool-3",
+          "question": "A classmate is confused about explain with reasons. Which explanation should you give?",
+          "choices": [
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+            "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+            "It names a phenomenon and can be explored through observations, comparisons, or tests."
+          ],
+          "correct": 1,
+          "explanation": "A claim, the observations or measurements supporting it, and reasoning plus any important limitations.",
+          "competency_id": "integrate",
+          "stage": "pool"
         }
       ]
     },
@@ -774,6 +1173,48 @@
         {
           "source_id": "example-source",
           "locator": "Section Z"
+        }
+      ],
+      "competency_id": "integrate",
+      "question_pool": [
+        {
+          "id": "mastery-pool-1",
+          "question": "A learner faces a new situation that calls for investigate and explain independently. Which response best applies it?",
+          "choices": [
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+            "Different methods can create a false difference, while consistent methods make results meaningful."
+          ],
+          "correct": 0,
+          "explanation": "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+          "competency_id": "integrate",
+          "stage": "pool"
+        },
+        {
+          "id": "mastery-pool-2",
+          "question": "Which statement would a student who understands investigate and explain independently defend?",
+          "choices": [
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+            "Different methods can create a false difference, while consistent methods make results meaningful."
+          ],
+          "correct": 1,
+          "explanation": "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+          "competency_id": "integrate",
+          "stage": "pool"
+        },
+        {
+          "id": "mastery-pool-3",
+          "question": "A classmate is confused about investigate and explain independently. Which explanation should you give?",
+          "choices": [
+            "The smaller puddle is an observation we can check; the cause of the shrinking is still a guess until investigated.",
+            "Different methods can create a false difference, while consistent methods make results meaningful.",
+            "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations."
+          ],
+          "correct": 2,
+          "explanation": "Observe, ask, compare, predict, measure, test fairly, record all results, evaluate evidence and explain with limitations.",
+          "competency_id": "integrate",
+          "stage": "pool"
         }
       ]
     }

@@ -22,6 +22,16 @@ function audit(p){
  for(const o of c?.outcomes||[]){
   if(!str(o.id)||!str(o.title)||!str(o.description)||outcomes.has(o.id))err("outcome","Invalid or duplicated outcome.");else outcomes.set(o.id,o);
  }
+ const blueprint=c?.exam_blueprint;
+ const domains=new Map();
+ if(blueprint!=null){
+  if(!Number.isInteger(blueprint.total_questions)||blueprint.total_questions<1||blueprint.total_questions>500||!Number.isFinite(blueprint.minutes)||blueprint.minutes<=0||!Array.isArray(blueprint.domains)||!blueprint.domains.length)err("blueprint","Exam blueprint needs total_questions, minutes and weighted domains.");
+  let weightSum=0;
+  for(const d of blueprint?.domains||[]){
+   if(!str(d?.id)||!str(d.title)||!Number.isFinite(d.weight)||d.weight<=0||domains.has(d.id))err("blueprint_domain","Invalid or duplicated blueprint domain.");else{domains.set(d.id,d);weightSum+=d.weight}
+  }
+  if(domains.size&&Math.abs(weightSum-100)>0.01)err("blueprint_weights","Blueprint domain weights must sum to 100 (got "+weightSum+").");
+ }
  if(!Array.isArray(p.tracks)||!p.tracks.length||p.tracks.length>100)err("tracks","Declare 1–100 truly distinct, justified tracks.");
  const tracks=new Map();
  for(const t of Array.isArray(p.tracks)?p.tracks:[]){
@@ -77,6 +87,22 @@ function audit(p){
    if(qa.has(sig))err("repeated_assessment","Assessments for "+n.id+" must ask different questions across Practice, Test and Review.");
    qa.add(sig);questionSignatures.add(n.id+"|"+sig);
   }
+  if(n.competency_id!=null&&!str(n.competency_id))err("competency","Invalid competency_id: "+n.id);
+  if(n.competency_id&&domains.size&&!domains.has(n.competency_id))err("competency_unknown","Concept "+n.id+" is tagged with competency "+n.competency_id+" which is not in the exam blueprint.");
+  if(blueprint&&!n.competency_id)warn("competency_missing","Concept "+n.id+" has no competency tag; mock-exam allocation will infer it from track/subject.");
+  if(n.question_pool!=null){
+   if(!Array.isArray(n.question_pool)||n.question_pool.length<3)err("question_pool","Question pool for "+n.id+" needs at least 3 additional unseen scenario questions.");
+   else for(const q of n.question_pool){
+    if(!q||!str(q.question)||!Array.isArray(q.choices)||q.choices.length<3||q.choices.length>8||!q.choices.every(str)||!uniq(q.choices.map(x=>x.trim().toLowerCase()))||!Number.isInteger(q.correct)||q.correct<0||q.correct>=q.choices.length||!str(q.explanation)){err("pool_question","Invalid pool question in "+n.id);continue}
+    const sig=q.question.trim().toLowerCase().replace(/\s+/g," ");
+    if(qa.has(sig))err("repeated_assessment","Pool questions for "+n.id+" must differ from its Practice/Test/Review and each other.");
+    qa.add(sig);
+    if(q.competency_id&&domains.size&&!domains.has(q.competency_id))err("pool_competency","Pool question in "+n.id+" has unknown competency "+q.competency_id);
+   }
+   const positions=new Set([...["practice","test","review"].map(k=>n[k]?.correct),...(n.question_pool||[]).map(q=>q.correct)]);
+   if(positions.size<2)warn("answer_positions","All correct answers for "+n.id+" sit in the same position; vary them.");
+  } else warn("no_question_pool","Concept "+n.id+" has no question pool; retries, retests and mocks will reuse its three phase questions.");
+  if(n.recommended_prerequisites!=null&&(!Array.isArray(n.recommended_prerequisites)||!uniq(n.recommended_prerequisites)))err("recommended_list","Invalid recommended_prerequisites: "+n.id);
   if(!Array.isArray(n.source_refs))err("provenance","Node "+n.id+" needs source_refs (empty allowed only for marked synthesis).");
   else for(const r of n.source_refs){
    metrics.source_refs++;
@@ -101,11 +127,17 @@ function audit(p){
    children.get(parentId).push(n.id);metrics.edges++;
   }
   if(n.prerequisite_rationales){for(const id of Object.keys(n.prerequisite_rationales))if(!n.prerequisites.includes(id))warn("extra_rationale","Unused dependency rationale "+id+" in "+n.id)}
+  for(const recId of n.recommended_prerequisites||[]){
+   if(!nodes.has(recId))err("missing_recommended","Unknown recommended prerequisite "+recId+" → "+n.id);
+   else if(n.prerequisites.includes(recId))err("recommended_duplicate",recId+" is both a genuine and a recommended prerequisite of "+n.id+"; choose one.");
+   else if(recId===n.id)err("recommended_self","Concept "+n.id+" cannot recommend itself.");
+  }
   if(n.prerequisites.length>1)metrics.merges++;
  }
  metrics.roots=roots.length;metrics.splits=[...children.values()].filter(a=>a.length>1).length;
  if(!roots.length)err("no_foundations","Tree has no foundation starting points.");
- const terminals=[...nodes.keys()].filter(id=>children.get(id)?.length===0);
+ const recommendedParents=new Set(p.nodes.flatMap(n=>n.recommended_prerequisites||[]));
+ const terminals=[...nodes.keys()].filter(id=>children.get(id)?.length===0&&!recommendedParents.has(id));
  metrics.mastery_nodes=terminals.filter(id=>id===c?.mastery_node_id&&nodes.get(id)?.kind==="milestone").length;
  if(terminals.length!==1||terminals[0]!==c?.mastery_node_id)err("mastery_terminal","Every path must lead to exactly one declared mastery node, not several terminal strands.");
  const final=nodes.get(c?.mastery_node_id);
@@ -113,15 +145,23 @@ function audit(p){
  if(final&&new Set(final.outcome_ids||[]).size!==outcomes.size)warn("mastery_outcomes","Final mastery does not explicitly assess all declared course outcomes.");
  if(final&&tracks.size>1&&final.prerequisites?.length>8)
   warn("mastery_fan_in","Final mastery directly requires "+final.prerequisites.length+" concepts across "+tracks.size+" tracks. This is valid but produces a flat, difficult-to-understand convergence. Consider fully authored, authentic track-synthesis milestones with all five phases; never delete real requirements.");
+ if(final&&tracks.size>1&&(final.prerequisites||[]).some(id=>nodes.get(id)?.kind!=="milestone"))
+  warn("mastery_not_synthesis","Final mastery directly requires non-milestone concepts across multiple tracks. Prefer genuine track-synthesis milestones as its direct prerequisites.");
  const genericRationales=p.nodes.flatMap(n=>Object.values(n.prerequisite_rationales||{}))
   .filter(value=>typeof value==="string"&&/^understanding .+ provides the required foundation for .+\.?$/i.test(value.trim())).length;
  if(genericRationales>=5)
   warn("boilerplate_rationales",genericRationales+" prerequisite explanations use generic 'Understanding X provides the required foundation for Y' wording. Have external ChatGPT justify the particular knowledge transfer behind every link.");
 
  const visited=new Set();
- function ancestor(id){if(visited.has(id))return;visited.add(id);for(const p of nodes.get(id)?.prerequisites||[])if(nodes.has(p))ancestor(p)}
+ function ancestor(id){if(visited.has(id))return;visited.add(id);const n=nodes.get(id);for(const p of [...(n?.prerequisites||[]),...(n?.recommended_prerequisites||[])])if(nodes.has(p))ancestor(p)}
  if(final)ancestor(final.id);
- for(const id of nodes.keys())if(!visited.has(id))err("disconnected","Concept "+id+" does not lead to final mastery.");
+ const leadsToMastery=new Set(final?[final.id]:[]);
+ // walk backwards from mastery through genuine + recommended edges
+ const upstream=new Set(leadsToMastery);const stack=[...leadsToMastery];
+ while(stack.length){const cur=stack.pop();
+  for(const par of [...(nodes.get(cur)?.prerequisites||[]),...(nodes.get(cur)?.recommended_prerequisites||[])])
+   if(nodes.has(par)&&!upstream.has(par)){upstream.add(par);stack.push(par)}}
+ for(const id of nodes.keys())if(!upstream.has(id))err("disconnected","Concept "+id+" does not lead to final mastery through genuine or recommended prerequisites.");
  for(const [id,links] of children)if(links.length>1&&nodes.get(id)?.kind==="milestone"&&id!==c?.mastery_node_id)warn("intermediate_milestone","Intermediate milestone "+id+" has multiple downstream branches; confirm design.");
  // Redundant ancestor edges add visual noise but do not permit skipping; identify them for editor review.
  for(const n of p.nodes){

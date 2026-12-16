@@ -161,3 +161,12 @@ Accompany the files with a short factual summary:
 ## END OF EXTERNAL AI INSTRUCTIONS
 
 After exporting, open SDGGold → Import Studio; upload the JSON or all numbered JSONL files; resolve structural errors; use in the learning tree; Google sign-in and Save to Supabase for private/public cloud versions. AI computation takes place in the EXTERNAL CHATGPT session, never in SDGGold.
+
+### Exam-readiness fields (required for new courses)
+
+- `course.exam_blueprint`: `{total_questions, minutes, domains:[{id,title,weight}]}` with weights summing to exactly 100. Domains are the exam competencies; mock exams are allocated by these weights.
+- Every node: `competency_id` naming its blueprint domain.
+- Every node: `question_pool` with **at least 3 additional unseen scenario questions** beyond Practice/Test/Review (more for heavily weighted competencies — mock exams, retries, delayed retests and spaced review all draw unseen questions first and report honestly when supply runs out). Pool questions follow the same rules: 3–4 plausible choices, exactly one defensible correct answer, varied correct positions, checked explanation, optional `competency_id`/`stage`.
+- `prerequisites` are **genuine** prerequisites only: concepts without which this one cannot be understood; they hard-lock. `recommended_prerequisites` are ordering suggestions only and never lock — use them for parallel-track subjects instead of inventing dependencies.
+- Parallel tracks must be enterable independently. Each track ends in a genuine track-synthesis milestone; the single final mastery depends on those syntheses, not on dozens of leaf concepts.
+- Gold in the app requires the five verified checkpoints plus a delayed mixed retest; spaced review can decay a node back to Practice. Author questions that discriminate between easily confused theories/models, not only definitions.

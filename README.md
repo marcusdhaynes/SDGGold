@@ -57,6 +57,10 @@ Every authored concept is rendered as its own distinct button. The graph no long
 
 An example source corpus with 69 nodes and 36 concepts in one tier was tested against this layout: all 69 receive independent positions, with zero intersections of node card rectangles. It is still the external ChatGPT author's responsibility to make the *semantic* prerequisite structure reasonable.
 
+## Exam readiness
+
+New packages declare an exam blueprint (weighted competency domains), tag every concept with its competency, and carry a per-concept pool of unseen scenario questions. Learn and Recall are verified, wrong answers retry with a different unseen question after remediation, gold is provisional until a delayed mixed retest passes, permanent gold enters spaced review that can decay it, and a timed weighted Mock Exam mode reports per-competency diagnostics. Exam-ready means at least two full mocks at 80%+ with the latest also 80%+. Progress syncs to the Somniel account when signed in and works offline otherwise.
+
 ## Five mastery checkpoints
 
 - **Learn:** fully written explanation with an example.
