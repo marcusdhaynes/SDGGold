@@ -107,7 +107,7 @@ function layout(course){
    count:members.length,shared:!!g.shared};
  });
  const width=Math.max(1200,x+60);
- const finalHeight=Math.max(height+2*shiftY,Math.max(...[...pos.values()].map(p=>p.y))+NODE_H+140);
+ const finalHeight=height+2*shiftY;
  return {pos,bands,collectors:[],width,height:finalHeight,tiers,groupOf,nodes:pos.size,nodeWidth:NODE_W,nodeHeight:NODE_H};
 }
 function overlaps(result){const positions=[...result.pos.entries()],bad=[];
