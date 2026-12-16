@@ -96,7 +96,8 @@ function layout(course){
  const pos=new Map();
  for(const n of nodes)pos.set(n.id,{x:tierX.get(n.tier)+COLUMN*colOf.get(n.id),y:yOf.get(n.id)-NODE_H/2,group:groupOf(n)});
  const minY=Math.min(...[...pos.values()].map(p=>p.y));
- if(minY<120)for(const p of pos.values())p.y+=120-minY;
+ const shiftY=minY<120?120-minY:0;
+ if(shiftY)for(const p of pos.values())p.y+=shiftY;
  const bands=ordered.map((g,index)=>{
   const members=groups.get(g.id)||[];
   const ys=members.map(n=>pos.get(n.id).y);
@@ -106,7 +107,7 @@ function layout(course){
    count:members.length,shared:!!g.shared};
  });
  const width=Math.max(1200,x+60);
- const finalHeight=Math.max(height,Math.max(...[...pos.values()].map(p=>p.y))+NODE_H+140);
+ const finalHeight=Math.max(height+2*shiftY,Math.max(...[...pos.values()].map(p=>p.y))+NODE_H+140);
  return {pos,bands,collectors:[],width,height:finalHeight,tiers,groupOf,nodes:pos.size,nodeWidth:NODE_W,nodeHeight:NODE_H};
 }
 function overlaps(result){const positions=[...result.pos.entries()],bad=[];
