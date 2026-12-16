@@ -52,10 +52,16 @@ function pickQuestion(node,seen,exclude,stage){
 function learnCheck(node,allNodes){
  const correct=node.reinforce&&node.reinforce.answer;
  if(!correct)return null;
+ /* Distractors only from material at or before this node's level, same
+    track preferred: a beginner never faces untaught advanced terms. */
  const others=(allNodes||[]).filter(n=>n.id!==node.id&&n.reinforce&&n.reinforce.answer&&n.reinforce.answer!==correct)
-  .sort((a,b)=>a.id<b.id?-1:1);
+  .sort((a,b)=>{
+   const sameA=(a.track_ids||[]).some(t=>(node.track_ids||[]).includes(t))?0:1;
+   const sameB=(b.track_ids||[]).some(t=>(node.track_ids||[]).includes(t))?0:1;
+   const overA=(a.tier||0)>(node.tier||0)+1?1:0, overB=(b.tier||0)>(node.tier||0)+1?1:0;
+   return overA-overB||sameA-sameB||Math.abs((a.tier||0)-(node.tier||0))-Math.abs((b.tier||0)-(node.tier||0))||(a.id<b.id?-1:1)});
  if(others.length<2)return null;
- const distractors=[others[0].reinforce.answer,others[Math.floor(others.length/2)].reinforce.answer];
+ const distractors=[others[0].reinforce.answer,others[1].reinforce.answer];
  let h=0;for(const ch of node.id)h=(h*31+ch.charCodeAt(0))>>>0;
  const choices=distractors.slice();choices.splice(h%3,0,correct);
  return {question:"Which statement accurately summarizes "+node.title+"?",choices,correct:h%3,

@@ -132,3 +132,11 @@ test("foundation nodes outside the blueprint never enter exams", () => {
   const mock = E.buildMock(nodes, bp, {});
   assert.ok(mock.questions.every(q => q.competency_id === "a"));
 });
+
+test("learn check distractors never come from far-advanced nodes", () => {
+  const mk=(id,tier,track)=>({id,title:id,tier,track_ids:[track],reinforce:{answer:id+" summary"}});
+  const node=mk("f-person",0,"foundations");
+  const all=[node,mk("f-behavior",1,"foundations"),mk("f-why",2,"foundations"),mk("bars",9,"performance"),mk("mbo",8,"performance")];
+  const chk=E.learnCheck(node,all);
+  assert.ok(chk.choices.every(c=>!c.startsWith("bars")&&!c.startsWith("mbo")));
+});

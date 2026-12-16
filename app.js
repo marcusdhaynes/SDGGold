@@ -57,7 +57,7 @@ function level(id){return Math.max(0,Math.min(5,Number(progress[id])||0))}
 function get(id){return course.nodes.find(n=>n.id===id)}
 function unlocked(n){return n.prerequisites.every(id=>level(id)===5)}
 function state(n){return level(n.id)===5?"mastered":level(n.id)>0?"started":unlocked(n)?"available":"locked"}
-function focus(){return course.nodes.filter(n=>unlocked(n)&&level(n.id)<5).sort((a,b)=>level(b.id)-level(a.id)||a.tier-b.tier)[0]}
+function focus(){return course.nodes.filter(n=>unlocked(n)&&level(n.id)<5).sort((a,b)=>a.tier-b.tier||level(b.id)-level(a.id)) /* ground-up: lowest tier first, foundations before advanced roots */[0]}
 function filters(){
 const subject=$("subject"),prev=subject.value;
 subject.replaceChildren(new Option("▤ All Subjects","all"));
