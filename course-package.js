@@ -117,7 +117,7 @@ function audit(p){
  for(const n of p.nodes){
   if(!nodes.has(n?.id))continue;
   if(!Array.isArray(n.prerequisites))continue;
-  if(!n.prerequisites.length){roots.push(n.id);if(n.tier!==0)err("foundation_tier","Foundational node "+n.id+" must be tier 0.");}
+  if(!n.prerequisites.length){roots.push(n.id);if(n.tier!==0&&!(n.recommended_prerequisites||[]).length)err("foundation_tier","Foundational node "+n.id+" must be tier 0.");}
   else if(n.tier===0)err("root_tier","Tier 0 cannot have prerequisites: "+n.id);
   for(const parentId of n.prerequisites){
    const parent=nodes.get(parentId);
