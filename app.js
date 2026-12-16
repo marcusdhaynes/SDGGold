@@ -270,6 +270,7 @@ if(study.provisional[n.id]){
  body.append(box);
  if(reviewDue(n))body.append(btn("Take spaced review →",()=>mixedSession([n],"review")));
 }
+if(isSynthesisNode(n))body.append(btn("Take part exam for this part →",()=>runExam("part",E().domainOf(n,course.course?.exam_blueprint||{domains:[]})),true));
 body.append(btn("Reset this path",()=>resetPath(n.id),true));return;
 }
 if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN — FOUNDATIONS"),mk("p",null,n.learn));if(n.example)box.append(mk("h3",null,"Everyday example"),mk("p",null,n.example));
@@ -342,28 +343,69 @@ function mixedSession(nodes,kind){
   };render();
  });
 }
+function isSynthesisNode(n){return /synthesis/i.test(n.id)||/synthesis/i.test(n.title||"")}
 function dueNodes(){return{
  retest:course.nodes.filter(n=>level(n.id)===5&&study.provisional[n.id]&&retestDue(n)),
  review:course.nodes.filter(n=>reviewDue(n))}}
-function mockExam(){
+function examDomains(blueprint){
+ if(blueprint.domains&&blueprint.domains.length)return blueprint.domains;
+ const seen=new Map();
+ for(const n of course.nodes){const id=E().domainOf(n,blueprint);if(!seen.has(id))seen.set(id,{id,title:n.subject||id,weight:1})}
+ return [...seen.values()];
+}
+function examsHub(){
  const blueprint=course.course?.exam_blueprint||{total_questions:37,minutes:90,domains:[]};
- const built=E().buildMock(course.nodes,blueprint,study.seen);
- if(!built.questions.length){modal("Mock Exam",b=>b.append(mk("p",null,"This course has no questions to build a mock from yet.")));return}
+ const domains=examDomains(blueprint);
+ modal("Exams",body=>{
+  body.append(mk("p",null,"Quizzes live inside each concept's checkpoints. Bigger exams sit at the end of each part and grow in scope: a part exam covers one part, a cumulative exam covers everything up to that point (about 60% newest part, 40% earlier parts), and the full mock matches the real exam blueprint. Failing any of these routes you to the exact concepts to restudy; it never locks your progress."));
+  body.append(mk("h3",null,"Full mock exam"));
+  body.append(btn("Full mock · "+blueprint.total_questions+" questions · "+blueprint.minutes+" min",()=>runExam("full",null),true));
+  body.append(mk("h3",null,"Part exams — end of each part"));
+  domains.forEach(d=>{
+   const past=study.mocks.filter(m=>m.kind==="part"&&m.domain===d.id);
+   const best=past.length?Math.max(...past.map(m=>m.pct)):null;
+   body.append(btn(d.title+(best===null?"":" · best "+best+"%"+(best>=80?" ✓ passed":"")),()=>runExam("part",d.id),true));
+  });
+  if(domains.length>1){
+   body.append(mk("h3",null,"Cumulative exams — everything up to that point"));
+   domains.forEach((d,i)=>{
+    if(i===0)return;
+    const past=study.mocks.filter(m=>m.kind==="cumulative"&&m.currentDomain===d.id);
+    const best=past.length?Math.max(...past.map(m=>m.pct)):null;
+    body.append(btn("Through "+d.title+" · "+E().cumulativeExamSize(i+1,blueprint)+" questions"+(best===null?"":" · best "+best+"%"+(best>=80?" ✓ passed":"")),()=>runExam("cumulative",domains.slice(0,i+1).map(x=>x.id)),true));
+   });
+  }
+ });
+}
+function runExam(kind,scope){
+ const blueprint=course.course?.exam_blueprint||{total_questions:37,minutes:90,domains:[]};
+ const domains=examDomains(blueprint);
+ const titleOf=id=>(domains.find(d=>d.id===id)||{}).title||id;
+ let built,title,minutes;
+ if(kind==="part"){built=E().buildPartExam(course.nodes,blueprint,study.seen,scope);title="Part Exam · "+titleOf(scope);minutes=built.minutes}
+ else if(kind==="cumulative"){built=E().buildCumulativeExam(course.nodes,blueprint,study.seen,scope);title="Cumulative Exam · through "+titleOf(built.currentDomain);minutes=built.minutes}
+ else{built=E().buildMock(course.nodes,blueprint,study.seen);title="Mock Exam";minutes=blueprint.minutes}
+ if(!built.questions.length){modal(title,b=>b.append(mk("p",null,"This course has no questions to build this exam from yet.")));return}
  const answers=new Array(built.questions.length).fill(null),flagged=new Set();
- let index=0,remaining=blueprint.minutes*60,timer=null,submitted=false;
- modal("Mock Exam",body=>{
+ let index=0,remaining=minutes*60,timer=null,submitted=false;
+ modal(title,body=>{
   const finish=()=>{
    if(submitted)return;submitted=true;clearInterval(timer);
    built.questions.forEach((q,i)=>{const n=get(q.node_id);if(n)markSeen(n,q)});
    const score=E().scoreMock(built.questions,answers,blueprint);
-   study.mocks.push({at:Date.now(),...score});save();refresh();
+   study.mocks.push({at:Date.now(),kind,domain:kind==="part"?scope:null,currentDomain:kind==="cumulative"?built.currentDomain:null,...score});save();refresh();
    body.replaceChildren(mk("h3",null,"Score: "+score.correct+" / "+score.total+" · "+score.pct+"%"));
-   const ready=E().readiness(study.mocks);
-   body.append(mk("p",null,ready.rule),mk("p",null,ready.ready?"✓ Exam-ready by that rule.":"Not exam-ready yet: "+ready.passes+" passing full mock(s) so far."));
+   if(kind==="full"){
+    const ready=E().readiness(study.mocks);
+    body.append(mk("p",null,ready.rule),mk("p",null,ready.ready?"✓ Exam-ready by that rule.":"Not exam-ready yet: "+ready.passes+" passing full mock(s) so far."));
+   }else{
+    body.append(mk("p",null,score.pct>=80?"✓ Passed (80% or higher).":"Below the 80% pass mark. Nothing is locked — restudy the missed concepts below, then retake with fresh questions when ready."));
+   }
    for(const row of score.breakdown)body.append(mk("p",null,row.title+": "+row.correct+"/"+row.total+" · "+row.pct+"%"+(row.pct<80?" — weak area":"")));
    const missed=built.questions.map((q,i)=>[q,i]).filter(([q,i])=>answers[i]!==q.correct);
    if(missed.length){body.append(mk("h3",null,"Missed questions — study these concepts"));
     for(const [q] of missed){const n=get(q.node_id);if(n)body.append(btn(n.title+" · "+level(n.id)+"/5",()=>{closeModal();open(n.id)},true))}}
+   body.append(btn("Back to exams",examsHub,true));
    body.append(btn("Back to tree",closeModal));
   };
   const render=()=>{
@@ -394,6 +436,7 @@ function mockExam(){
   render();
  });
 }
+function mockExam(){examsHub()}
 function modal(title,fill){$("modalTitle").textContent=title;$("modalBody").replaceChildren();fill($("modalBody"));$("modalLayer").classList.add("open");$("modalLayer").setAttribute("aria-hidden","false")}
 function closeModal(){$("modalLayer").classList.remove("open");$("modalLayer").setAttribute("aria-hidden","true")}
 function exportCourse(){
@@ -436,7 +479,9 @@ if(view==="insights")modal("Insights",b=>{const mastered=course.nodes.filter(n=>
  b.append(mk("p",null,mastered+" of "+course.nodes.length+" concepts gold ("+permanent+" permanent). Every node follows Learn → Recall → Practice → Test → Mastery Review, then a delayed mixed retest."),
   mk("p",null,"Due now: "+due.retest.length+" retest(s), "+due.review.length+" spaced review(s)."),
   mk("p",null,ready.rule),
-  mk("p",null,ready.attempts?("Mock history: "+study.mocks.map(m=>m.pct+"%").join(", ")+". "+(ready.ready?"✓ Exam-ready.":"Not exam-ready yet.")):"No mock exams taken yet."))});
+  mk("p",null,ready.attempts?("Full mock history: "+study.mocks.filter(m=>!m.kind||m.kind==="full").map(m=>m.pct+"%").join(", ")+". "+(ready.ready?"✓ Exam-ready.":"Not exam-ready yet.")):"No full mock exams taken yet."),
+  mk("p",null,(()=>{const parts=study.mocks.filter(m=>m.kind==="part"),cums=study.mocks.filter(m=>m.kind==="cumulative");
+   return "Part exams: "+(parts.length?parts.map(m=>m.pct+"%").join(", "):"none yet")+". Cumulative exams: "+(cums.length?cums.map(m=>m.pct+"%").join(", "):"none yet")+". Part and cumulative exams never lock progress and do not count toward exam readiness."})()))});
 }
 // Zoom transforms the already-rendered graph without rebuilding hundreds of nodes.
  // Wheel/pinch zoom stays anchored to the pointer. The Fit control resets the view.

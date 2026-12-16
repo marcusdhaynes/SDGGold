@@ -94,3 +94,7 @@ Source is dependency-light vanilla HTML, CSS and JavaScript, with optional Googl
 One displayed course volume supports **up to 1,000 concept nodes** including the final milestone. For larger corpora, split into course volumes, each with a separate course_id and complete local mastery. Automatic cross-volume mastery prerequisite enforcement is not yet supported; do not claim a single global graph across volumes.
 
 The JSONL importer accepts many numbered files and preserves partial inputs in browser IndexedDB until final assembly. Google login depends on Supabase Auth Google provider configuration and an allowed GitHub Pages redirect. Cloud operations cannot be confirmed to work for a real user until OAuth is configured and tested. Public catalog reading requires no login.
+
+## Exams grow by scope
+
+Quizzes stay inside each concept's checkpoints. Bigger exams sit at the end of each part/track: a **part exam** (15–20 questions, timed, 80% to pass) drawn randomly, unseen first, from that part's whole question pool. **Cumulative exams** cover everything up to that point and grow as the course goes (about 60% newest part, 40% earlier parts). The **full mock** matches the package exam blueprint. Failing a part or cumulative exam routes the student to the exact missed concepts and never locks progress; only full mocks count toward the exam-readiness rule.

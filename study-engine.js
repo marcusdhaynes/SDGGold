@@ -110,6 +110,83 @@ function buildMock(nodes,blueprint,seen){
  return {questions:picked.slice(0,total),requested:total,reused,
   exhausted:picked.length<total||reused>0,allocation:alloc};
 }
+
+/* Part exams sit at the end of each track/part: 15-20 questions drawn
+   randomly, unseen first, from that part's whole pool. Cumulative gates
+   grow with scope: everything up to that point, about 60% from the newest
+   part and 40% from earlier parts. Failing routes to remediation; these
+   exams never hard-lock progress and never count toward exam readiness. */
+function shuffled(list){
+ const out=list.slice();
+ for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]]}
+ return out;
+}
+function poolsByDomain(nodes,blueprint){
+ const byDomain=new Map();
+ for(const n of nodes){
+  const d=domainOf(n,blueprint);
+  if(!byDomain.has(d))byDomain.set(d,[]);
+  for(const q of poolFor(n))byDomain.get(d).push(q);
+ }
+ return byDomain;
+}
+function drawScoped(byDomain,seen,plan){
+ const picked=[],used=new Set();let reused=0;
+ const take=(list,count)=>{
+  let got=0;
+  const fresh=shuffled(list.filter(q=>!used.has(questionKey(q.node_id,q))&&!(seen||{})[questionKey(q.node_id,q)]));
+  const stale=shuffled(list.filter(q=>!used.has(questionKey(q.node_id,q))&&(seen||{})[questionKey(q.node_id,q)]))
+   .sort((a,b)=>seen[questionKey(a.node_id,a)]-seen[questionKey(b.node_id,b)]);
+  for(const q of fresh){if(got>=count)break;used.add(questionKey(q.node_id,q));picked.push(q);got++}
+  for(const q of stale){if(got>=count)break;used.add(questionKey(q.node_id,q));picked.push(q);got++;reused++}
+  return got;
+ };
+ let short=0;
+ for(const step of plan){const got=take(byDomain.get(step.id)||[],step.count);short+=step.count-got}
+ if(short>0)for(const step of plan){if(short<=0)break;short-=take(byDomain.get(step.id)||[],short)}
+ return {questions:shuffled(picked),reused,exhausted:reused>0};
+}
+function partExamSize(poolCount){
+ if(poolCount<=0)return 0;
+ return Math.min(poolCount,Math.max(15,Math.min(20,poolCount)));
+}
+function buildPartExam(nodes,blueprint,seen,domainId){
+ const byDomain=poolsByDomain(nodes,blueprint);
+ const pool=byDomain.get(domainId)||[];
+ const total=partExamSize(pool.length);
+ const built=drawScoped(byDomain,seen,[{id:domainId,count:total}]);
+ return {...built,requested:total,kind:"part",domain:domainId,passPct:80,
+  minutes:Math.max(10,Math.round(total*2.4))};
+}
+function cumulativeExamSize(partCount,blueprint){
+ const cap=(blueprint&&blueprint.total_questions)||37;
+ return Math.min(cap,20+5*Math.max(0,partCount-1));
+}
+function buildCumulativeExam(nodes,blueprint,seen,domainIds){
+ const ids=(domainIds||[]).filter(Boolean);
+ if(!ids.length)return {questions:[],requested:0,reused:0,exhausted:false,kind:"cumulative",passPct:80,minutes:0};
+ const byDomain=poolsByDomain(nodes,blueprint);
+ const total=cumulativeExamSize(ids.length,blueprint);
+ const current=ids[ids.length-1],earlier=ids.slice(0,-1);
+ let plan;
+ if(!earlier.length){plan=[{id:current,count:total}]}
+ else{
+  const currentCount=Math.round(total*0.6);
+  const rest=total-currentCount;
+  const weights=earlier.map(id=>{
+   const d=((blueprint&&blueprint.domains)||[]).find(x=>x.id===id);
+   return d?d.weight:1;
+  });
+  const weightSum=weights.reduce((a,b)=>a+b,0)||1;
+  let assigned=earlier.map((id,i)=>Math.floor(rest*weights[i]/weightSum));
+  let left=rest-assigned.reduce((a,b)=>a+b,0);
+  for(let k=0;left>0;k=(k+1)%earlier.length){assigned[k]++;left--}
+  plan=[{id:current,count:currentCount},...earlier.map((id,i)=>({id,count:assigned[i]}))];
+ }
+ const built=drawScoped(byDomain,seen,plan);
+ return {...built,requested:total,kind:"cumulative",domains:ids,currentDomain:current,
+  passPct:80,minutes:Math.max(15,Math.round(total*2.4)),plan};
+}
 function scoreMock(questions,answers,blueprint){
  const domains=new Map();
  let correct=0;
@@ -128,7 +205,7 @@ function scoreMock(questions,answers,blueprint){
 }
 /* Exam-ready = at least two full mocks at 80%+, the latest also 80%+. */
 function readiness(mocks){
- const full=(mocks||[]).filter(m=>m&&m.total>=20);
+ const full=(mocks||[]).filter(m=>m&&m.total>=20&&(!m.kind||m.kind==="full"));
  const passes=full.filter(m=>m.pct>=80).length;
  const latest=full.length?full[full.length-1]:null;
  return {ready:passes>=2&&!!latest&&latest.pct>=80,passes,attempts:full.length,
@@ -144,5 +221,6 @@ function nextReview(state,passed,now){
 }
 function initialReview(now){return {interval:0,lapses:0,due:now+REVIEW_INTERVALS_DAYS[0]*86400000}}
 return {REVIEW_INTERVALS_DAYS,norm,keyTerms,gradeRecall,questionKey,poolFor,pickQuestion,
- learnCheck,blueprintAllocation,domainOf,buildMock,scoreMock,readiness,nextReview,initialReview};
+ learnCheck,blueprintAllocation,domainOf,buildMock,buildPartExam,buildCumulativeExam,
+ partExamSize,cumulativeExamSize,scoreMock,readiness,nextReview,initialReview};
 });

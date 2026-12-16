@@ -97,3 +97,7 @@ The workflow checks JavaScript syntax, the full canonical example, published JSO
 - Permanent gold enters spaced review (1, 3, 7, 14, 30, 60 days). Failed review decays the concept to Practice; already-started downstream concepts stay open.
 - **Mock Exam** draws unseen questions allocated by blueprint weights, runs timed with flagging and no feedback until submission, then reports per-competency diagnostics and routes missed questions back to their concepts. Exam-ready means at least two full mocks at 80%+ with the latest also 80%+.
 - Progress syncs to the student's Somniel account when signed in (stored only in `app_sdggold`), works offline in the browser, and a newer copy from another device wins with the older local copy backed up rather than silently overwritten.
+
+## Exams grow by scope
+
+Quizzes stay inside each concept's checkpoints. Bigger exams sit at the end of each part/track: a **part exam** (15–20 questions, timed, 80% to pass) drawn randomly, unseen first, from that part's whole question pool. **Cumulative exams** cover everything up to that point and grow as the course goes (about 60% newest part, 40% earlier parts). The **full mock** matches the package exam blueprint. Failing a part or cumulative exam routes the student to the exact missed concepts and never locks progress; only full mocks count toward the exam-readiness rule.

@@ -72,3 +72,51 @@ test("review intervals expand on pass and reset with a lapse on fail",()=>{
  const failed=E.nextReview(passed,false,now);
  assert.equal(failed.interval,0);assert.equal(failed.lapses,1);
 });
+
+test('part exam draws 15-20 unseen questions from one part only', () => {
+  const bp = { total_questions: 37, minutes: 90, domains: [
+    { id: 'a', title: 'A', weight: 50 }, { id: 'b', title: 'B', weight: 50 }] };
+  const nodes = [];
+  for (const d of ['a', 'b']) for (let i = 0; i < 8; i++) nodes.push({
+    id: d + i, title: d + i, competency_id: d,
+    practice: { question: d + i + ' practice?', choices: ['x', 'y'], correct: 0, explanation: 'e' },
+    test: { question: d + i + ' test?', choices: ['x', 'y'], correct: 0, explanation: 'e' },
+    review: { question: d + i + ' review?', choices: ['x', 'y'], correct: 0, explanation: 'e' },
+    question_pool: [0, 1, 2].map(k => ({ question: d + i + ' pool ' + k + '?', choices: ['x', 'y'], correct: 0, explanation: 'e' })),
+  });
+  const part = E.buildPartExam(nodes, bp, {}, 'a');
+  assert.ok(part.questions.length >= 15 && part.questions.length <= 20);
+  assert.ok(part.questions.every(q => q.competency_id === 'a'));
+  assert.equal(part.passPct, 80);
+  assert.equal(part.reused, 0);
+});
+
+test('cumulative exam grows with scope and weights newest part about 60%', () => {
+  const bp = { total_questions: 37, minutes: 90, domains: [
+    { id: 'a', title: 'A', weight: 40 }, { id: 'b', title: 'B', weight: 30 }, { id: 'c', title: 'C', weight: 30 }] };
+  const nodes = [];
+  for (const d of ['a', 'b', 'c']) for (let i = 0; i < 10; i++) nodes.push({
+    id: d + i, title: d + i, competency_id: d,
+    practice: { question: d + i + ' practice?', choices: ['x', 'y'], correct: 0, explanation: 'e' },
+    test: { question: d + i + ' test?', choices: ['x', 'y'], correct: 0, explanation: 'e' },
+    review: { question: d + i + ' review?', choices: ['x', 'y'], correct: 0, explanation: 'e' },
+    question_pool: [0, 1, 2].map(k => ({ question: d + i + ' pool ' + k + '?', choices: ['x', 'y'], correct: 0, explanation: 'e' })),
+  });
+  const two = E.buildCumulativeExam(nodes, bp, {}, ['a', 'b']);
+  const three = E.buildCumulativeExam(nodes, bp, {}, ['a', 'b', 'c']);
+  assert.equal(two.questions.length, 25);
+  assert.equal(three.questions.length, 30);
+  const currentShare = three.questions.filter(q => q.competency_id === 'c').length / three.questions.length;
+  assert.ok(currentShare > 0.5 && currentShare < 0.7, 'newest part about 60%');
+  assert.ok(three.questions.some(q => q.competency_id === 'a'));
+  assert.ok(three.questions.some(q => q.competency_id === 'b'));
+});
+
+test('part and cumulative exams never count toward exam readiness', () => {
+  const mocks = [
+    { kind: 'part', total: 20, pct: 100 },
+    { kind: 'cumulative', total: 30, pct: 100 },
+  ];
+  assert.equal(E.readiness(mocks).ready, false);
+  assert.equal(E.readiness(mocks).attempts, 0);
+});

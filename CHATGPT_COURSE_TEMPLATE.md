@@ -170,3 +170,7 @@ After exporting, open SDGGold → Import Studio; upload the JSON or all numbered
 - `prerequisites` are **genuine** prerequisites only: concepts without which this one cannot be understood; they hard-lock. `recommended_prerequisites` are ordering suggestions only and never lock — use them for parallel-track subjects instead of inventing dependencies.
 - Parallel tracks must be enterable independently. Each track ends in a genuine track-synthesis milestone; the single final mastery depends on those syntheses, not on dozens of leaf concepts.
 - Gold in the app requires the five verified checkpoints plus a delayed mixed retest; spaced review can decay a node back to Practice. Author questions that discriminate between easily confused theories/models, not only definitions.
+
+## Exams grow by scope
+
+Quizzes stay inside each concept's checkpoints. Bigger exams sit at the end of each part/track: a **part exam** (15–20 questions, timed, 80% to pass) drawn randomly, unseen first, from that part's whole question pool. **Cumulative exams** cover everything up to that point and grow as the course goes (about 60% newest part, 40% earlier parts). The **full mock** matches the package exam blueprint. Failing a part or cumulative exam routes the student to the exact missed concepts and never locks progress; only full mocks count toward the exam-readiness rule.
