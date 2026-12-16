@@ -77,7 +77,9 @@ function domainOf(node,blueprint){
  const byTrack=domains.find(d=>(node.track_ids||[]).includes(d.id));
  if(byTrack)return byTrack.id;
  const bySubject=domains.find(d=>norm(d.title)===norm(node.subject));
- return bySubject?bySubject.id:(domains[0]&&domains[0].id)||"general";
+ if(bySubject)return bySubject.id;
+ /* Foundation/preparatory nodes outside the blueprint never enter exams. */
+ return domains.length?null:"general";
 }
 /* Build a mock from unseen questions first, allocated by blueprint weights.
    Reports honestly when unseen supply runs out. */
@@ -86,7 +88,7 @@ function buildMock(nodes,blueprint,seen){
  const alloc=blueprintAllocation(blueprint,total);
  const byDomain=new Map();
  for(const n of nodes){
-  const d=domainOf(n,blueprint);
+  const d=domainOf(n,blueprint);if(!d)continue;
   if(!byDomain.has(d))byDomain.set(d,[]);
   for(const q of poolFor(n))byDomain.get(d).push(q);
  }
@@ -124,7 +126,7 @@ function shuffled(list){
 function poolsByDomain(nodes,blueprint){
  const byDomain=new Map();
  for(const n of nodes){
-  const d=domainOf(n,blueprint);
+  const d=domainOf(n,blueprint);if(!d)continue;
   if(!byDomain.has(d))byDomain.set(d,[]);
   for(const q of poolFor(n))byDomain.get(d).push(q);
  }

@@ -120,3 +120,15 @@ test('part and cumulative exams never count toward exam readiness', () => {
   assert.equal(E.readiness(mocks).ready, false);
   assert.equal(E.readiness(mocks).attempts, 0);
 });
+
+test("foundation nodes outside the blueprint never enter exams", () => {
+  const bp = { total_questions: 10, minutes: 30, domains: [{ id: "a", title: "A", weight: 100 }] };
+  const mk = (id, comp) => ({ id, title: id, competency_id: comp, track_ids: [comp || "foundations"],
+    practice: { question: id + "?", choices: ["x", "y", "z"], correct: 0, explanation: "x", competency_id: comp },
+    test: { question: id + "2?", choices: ["x", "y", "z"], correct: 0, explanation: "x", competency_id: comp },
+    review: { question: id + "3?", choices: ["x", "y", "z"], correct: 0, explanation: "x", competency_id: comp },
+    question_pool: [] });
+  const nodes = [mk("f1", null), ...Array.from({ length: 6 }, (_, i) => mk("a" + i, "a"))];
+  const mock = E.buildMock(nodes, bp, {});
+  assert.ok(mock.questions.every(q => q.competency_id === "a"));
+});
