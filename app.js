@@ -428,7 +428,16 @@ function runExam(kind,scope){
    body.append(btn(flagged.has(index)?"Unflag":"Flag for review",()=>{flagged.has(index)?flagged.delete(index):flagged.add(index);render()},true));
    if(index>0)body.append(btn("← Previous",()=>{index--;render()},true));
    if(index+1<built.questions.length)body.append(btn("Next →",()=>{index++;render()}));
-   body.append(btn("Submit exam",()=>{if(answers.some(a=>a===null)&&!confirm("Some questions are unanswered. Submit anyway?"))return;finish()}));
+   const submitBtn=btn("Submit exam",()=>{
+    const unanswered=answers.filter(a=>a===null).length;
+    if(unanswered&&submitBtn.dataset.armed!=="1"){
+     submitBtn.dataset.armed="1";
+     submitBtn.textContent="Submit anyway? "+unanswered+" unanswered";
+     return;
+    }
+    finish();
+   });
+   body.append(submitBtn);
   };
   timer=setInterval(()=>{remaining--;const c=$("mockClock");
    if(c)c.textContent="⏱ "+Math.floor(Math.max(0,remaining)/60)+":"+String(Math.max(0,remaining)%60).padStart(2,"0");

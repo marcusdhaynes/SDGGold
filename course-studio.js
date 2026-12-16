@@ -91,7 +91,6 @@ async function importedText(raw,name){
  // Never accidentally mix two different course packages or retain a stale
  // example in the pending JSONL batch collection.
  if(p.mode==="package"){
-   if(parts.length&&!confirm("Replace the previously imported file(s) with "+name+"? Your existing saved Supabase courses will not change."))return;
    parts=[{name,parsed:p}];
  }else{
    if(parts.some(item=>item.parsed?.mode==="package")){
@@ -180,7 +179,6 @@ async function login(){
 async function logout(){try{await Cloud.signOut();session=null;render()}catch(e){message(e.message,true)}}
 async function use(){
  if(!course||!report?.ok)return;
- if(!confirm("Load "+course.course.title+" into the learning tree? Changes to an existing course may reset progress for revised concepts. This action does not automatically publish anything."))return;
  try{await root.SDGGoldAcceptCourse(course);close();document.querySelector('[data-view="progression"]')?.click();message("Course loaded locally. All concepts, links and mastery checks remain authored by external ChatGPT.")}
  catch(e){message("Cannot load course: "+e.message,true)}
 }
