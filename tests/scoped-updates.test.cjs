@@ -3,11 +3,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 
-test('updates stay within the app shell and do not take over an open session', async () => {
+test('updates stay within the app shell and activate immediately so live web never serves a stale shell', async () => {
   const scope = 'https://example.test/SDGGold/';
   const known = scope + 'index.html';
   const handlers = {};
-  let activeName, assets, saved, online = true;
+  let activeName, assets, saved, online = true, skipped = false, claimed = false;
   const deleted = [];
   const cache = {
     async addAll(files) { assets = [...files]; },
@@ -18,8 +18,8 @@ test('updates stay within the app shell and do not take over an open session', a
     URL, Set, self: {
       registration: { scope },
       addEventListener(event, callback) { handlers[event] = callback; },
-      skipWaiting() { throw new Error('Never force activate'); },
-      clients: { claim() { throw new Error('Never claim in-use work'); } }
+      skipWaiting() { skipped = true; },
+      clients: { async claim() { claimed = true; } }
     },
     caches: {
       async open(name) { activeName = name; return cache; },
@@ -33,10 +33,12 @@ test('updates stay within the app shell and do not take over an open session', a
     }
   });
   await new Promise(resolve => handlers.install({ waitUntil: resolve }));
+  assert.equal(skipped, true, 'new shell must activate immediately, no stale live web');
   assert.ok(assets.includes(known));
   assert.ok(assets.every(url => url.startsWith(scope)));
   await new Promise(resolve => handlers.activate({ waitUntil: resolve }));
   assert.deepEqual(deleted, [activeName.replace('SOMNIEL_SHELL_BUILD','previous')]);
+  assert.equal(claimed, true, 'new shell must claim clients so the next load is current');
 
   function get(url, method = 'GET', mode = 'same-origin') {
     let response;
