@@ -515,6 +515,8 @@ if(window.SDGVoice)window.SDGVoice.settingsUI(body);
 body.append(btn("Reset All Progress",()=>{if(confirm("Clear all progress?")){progress={};study=emptyStudy();save();refresh();closeModal()}},true));
 body.append(btn("Restore Sample Course",()=>{if(confirm("Restore sample course and demo progress?")){course=SAMPLE;progress={observation:10,questions:10,comparison:10,evidence:6,synthesis:4};study=emptyStudy();saved=[];recent=[];localStorage.removeItem(COURSE_STORE);save();refresh();closeModal();fitTree()}},true));
 body.append(mk("p",null,"Sample gold progress is demonstration data. Course import runs through Import Studio with Somniel sign-in and versioned Supabase course storage. Progress syncs to your Somniel account when signed in and always works offline in this browser."));
+if(window.__SDG_BUILD){body.append(mk("p",null,"App build "+window.__SDG_BUILD+" · Updates download and apply automatically — nothing to tap."));
+ if(window.__SDG_SHELL_UPDATE&&window.SDGShell)body.append(btn("Install new app version "+window.__SDG_SHELL_UPDATE+" (downloaded)",()=>{window.SDGShell.installShell()}));}
 });
 }
 function setSection(s){section=s;document.querySelectorAll(".sidebutton").forEach(b=>b.classList.toggle("active",b.dataset.section===s));renderGraph();if(s==="saved"&&!saved.length)modal("Saved Concepts",b=>b.append(mk("p",null,"Open a concept and click Save Concept to add it here.")))}
