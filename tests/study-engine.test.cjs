@@ -142,17 +142,16 @@ test("learn check distractors never come from far-advanced nodes", () => {
 });
 
 test("dynamic recall rotates types, needs no typed text, reshuffles", () => {
-  const mk=(id,tier)=>({id,title:id,tier,track_ids:["t"],reinforce:{answer:id+" summary"}});
-  const node=mk("a",1),all=[node,mk("b",1),mk("c",2),mk("d",2)];
-  const types=[0,1,2].map(s=>E.dynamicRecall(node,all,s).type);
-  assert.deepEqual(types,["multiple-choice","matching","true-false"]);
+  const mk=(id,tier)=>({id,title:id,tier,track_ids:["t"],example:id+" everyday example here",
+    reinforce:{answer:id+" summary describes the concept clearly"}});
+  const node=mk("a",1),all=[node,mk("b",0),mk("c",2),mk("d",3),mk("e",1)];
+  const seen=new Set(),sigs=new Set();
+  for(let seed=0;seed<90;seed++){const q=E.dynamicRecall(node,all,seed);
+    assert.ok(q,"seed "+seed);seen.add(q.type);sigs.add(q.signature);
+    if(q.choices)assert.ok(q.correct>=0&&q.correct<q.choices.length)}
+  for(const t of ["multiple-choice","matching","true-false","reverse","not","odd-one-out","fill-blank","example"])
+    assert.ok(seen.has(t),"missing type "+t);
+  assert.ok(sigs.size>40,"signatures vary: "+sigs.size);
   const mc=E.dynamicRecall(node,all,0);
-  assert.equal(mc.choices[mc.correct],"a summary");
-  const match=E.dynamicRecall(node,all,1);
-  assert.equal(match.pairs.length,3);
-  assert.deepEqual(match.rights.slice().sort(),match.pairs.map(p=>p.right).sort());
-  const tf=E.dynamicRecall(node,all,2);
-  assert.equal(tf.choices[tf.correct],"True");
-  const tf2=E.dynamicRecall(node,all,5);
-  assert.equal(tf2.choices[tf2.correct],"False");
+  assert.equal(mc.choices[mc.correct],node.reinforce.answer);
 });

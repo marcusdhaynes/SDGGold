@@ -229,7 +229,9 @@ const q=pick.question,box=mk("div","lesson-box"),feedback=mk("div");
 box.append(mk("h3",null,String(step+1).padStart(2,"0")+" · "+labels[step].toUpperCase()),mk("p",null,q.question));
 if(pick.exhausted)box.append(mk("small",null,"Unseen-question supply for this concept is exhausted; this is a repeat. Add more pool questions to the course package."));
 let submitted=false;
-q.choices.forEach((option,i)=>{const b=mk("button","option-answer",option);b.addEventListener("click",()=>{
+const order=q.choices.map((_,i)=>i);
+for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+order.forEach(i=>{const option=q.choices[i];const b=mk("button","option-answer",option);b.addEventListener("click",()=>{
 if(submitted)return;submitted=true;b.classList.add("chosen");markSeen(n,q);save();
 const good=i===q.correct;
 feedback.replaceChildren(mk("div","notice"+(good?" good":""),(good?"✓ Correct! ":"Not quite. ")+(q.explanation||"")));
@@ -285,8 +287,12 @@ if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN 
 if([1,3,5,8].includes(v)){
 /* Dynamic Recall: fresh multiple-choice / matching / true-false each
    attempt. No typed exact text required. */
-const seed=(window.__recallSeed=(window.__recallSeed||0)+1)+n.id.length;
-const dyn=E().dynamicRecall(n,course.nodes,seed);
+let seed=(window.__recallSeed=(window.__recallSeed||0)+1)*31+n.id.length*7+v*101;
+let dyn=E().dynamicRecall(n,course.nodes,seed);
+study.dynSeen=study.dynSeen||[];
+for(let tries=0;dyn&&study.dynSeen.includes(dyn.signature)&&tries<24;tries++){
+ seed+=997;dyn=E().dynamicRecall(n,course.nodes,seed)}
+if(dyn){study.dynSeen=[dyn.signature,...study.dynSeen].slice(0,400);save()}
 const box=mk("div","lesson-box");box.append(mk("h3",null,String(v+1).padStart(2,"0")+" · "+labels[v].toUpperCase()+" — "+(dyn?dyn.type.replace("-"," ").toUpperCase():"CHECK")));
 const fb=mk("div");
 const wrong=()=>{fb.replaceChildren(mk("div","notice","Not yet. "+(dyn?dyn.explanation:"")));
@@ -298,7 +304,19 @@ if(!dyn){box.append(mk("p",null,n.reinforce.answer));body.append(box);
 box.append(mk("p",null,dyn.question));
 if(dyn.statement)box.append(mk("p",null,"“"+dyn.statement+"”"));
 body.append(box,fb);
-if(dyn.type==="matching"){
+if(dyn.type==="ordering"){
+ let next=0;const list=mk("div");box.append(list);
+ dyn.items.forEach(title=>{
+  const b=mk("button","option-answer",title);
+  b.addEventListener("click",()=>{
+   if(b.disabled)return;
+   if(title===dyn.order[next]){next++;b.disabled=true;b.classList.add("chosen");
+    b.textContent=next+". "+title;
+    if(next===dyn.order.length)right();
+    else fb.replaceChildren(mk("div","notice good","✓ "+next+" of "+dyn.order.length+" in order."))}
+   else wrong()});
+  list.append(b)});
+}else if(dyn.type==="matching"){
  let selected=null;const matched=new Set();
  const leftBox=mk("div"),rightBox=mk("div");
  box.append(mk("small",null,"Tap a concept, then tap its correct summary."),leftBox,rightBox);

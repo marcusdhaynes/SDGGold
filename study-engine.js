@@ -88,25 +88,79 @@ function seededShuffle(list,seed){
 function dynamicRecall(node,allNodes,seed){
  const answer=node.reinforce&&node.reinforce.answer;
  if(!answer)return null;
- const near=nearbyNodes(node,allNodes).filter(n=>n.reinforce.answer!==answer);
- if(near.length<2)return null;
- const type=["multiple-choice","matching","true-false"][Math.abs(seed||0)%3];
+ const nearAll=nearbyNodes(node,allNodes).filter(n=>n.reinforce.answer!==answer);
+ if(nearAll.length<2)return null;
+ const sd=Math.abs(seed||0);
+ /* Rotate which neighbors supply distractors so combinations keep changing. */
+ const rot=sd%nearAll.length;
+ const near=nearAll.slice(rot).concat(nearAll.slice(0,rot));
+ const types=["multiple-choice","matching","true-false","reverse","not","odd-one-out","fill-blank","example","ordering"];
+ const type=types[sd%types.length];
+ const pick=(arr,off)=>seededShuffle(arr,seed+off);
+ const finish=q=>{q.signature=[type,node.id,q.question,(q.choices||q.rights||[]).join("|")].join("::");return q};
  if(type==="matching"){
   const partners=near.slice(0,2);
-  const pairs=[{left:node.title,right:answer},
-   ...partners.map(n=>({left:n.title,right:n.reinforce.answer}))];
-  return {type,question:"Match each concept to its correct summary.",
-   pairs,rights:seededShuffle(pairs.map(p=>p.right),seed+7),explanation:answer};
+  const pairs=pick([{left:node.title,right:answer},
+   ...partners.map(n=>({left:n.title,right:n.reinforce.answer}))],11);
+  return finish({type,question:"Match each concept to its correct summary.",
+   pairs,rights:pick(pairs.map(p=>p.right),7),explanation:answer});
  }
  if(type==="true-false"){
-  const truthy=Math.abs(seed||0)%2===0;
+  const truthy=Math.floor(sd/types.length)%2===0;
   const statement=truthy?answer:near[0].reinforce.answer;
-  return {type,question:"True or false — this statement accurately describes "+node.title+":",
-   statement,choices:["True","False"],correct:truthy?0:1,explanation:answer};
+  const stems=["True or false — this statement accurately describes ",
+   "Judge it: does this correctly describe ","True or false, about "];
+  return finish({type,question:stems[sd%stems.length]+node.title+":",
+   statement,choices:["True","False"],correct:truthy?0:1,explanation:answer});
  }
- const choices=seededShuffle([answer,near[0].reinforce.answer,near[1].reinforce.answer],seed+3);
- return {type,question:"Which statement accurately summarizes "+node.title+"?",
-  choices,correct:choices.indexOf(answer),explanation:answer};
+ if(type==="reverse"){
+  const choices=pick([node.title,near[0].title,near[1].title],5);
+  return finish({type,question:"Which concept does this summary describe?",
+   statement:answer,choices,correct:choices.indexOf(node.title),explanation:answer});
+ }
+ if(type==="not"){
+  const choices=pick([answer,near[0].reinforce.answer,near[1].reinforce.answer],13);
+  const wrong=choices.find(c=>c!==answer);
+  return finish({type,question:"Which statement does NOT accurately describe "+node.title+"?",
+   choices,correct:choices.indexOf(wrong),explanation:"The odd one out belongs to another concept. "+node.title+": "+answer});
+ }
+ if(type==="odd-one-out"){
+  const choices=pick([answer,near[0].reinforce.answer,near[1].reinforce.answer],17);
+  return finish({type,question:"Two of these describe other concepts. Which one is "+node.title+"?",
+   choices,correct:choices.indexOf(answer),explanation:answer});
+ }
+ if(type==="fill-blank"){
+  const words=answer.split(/\s+/).map(w=>w.replace(/[^A-Za-z'-]/g,"")).filter(w=>w.length>=5);
+  if(words.length){
+   const word=words[sd%words.length];
+   const others=[];
+   for(const n of near){for(const w of n.reinforce.answer.split(/\s+/)){const c=w.replace(/[^A-Za-z'-]/g,"");
+    if(c.length>=5&&c.toLowerCase()!==word.toLowerCase()&&!others.includes(c))others.push(c)}if(others.length>=2)break}
+   if(others.length>=2){
+    const choices=pick([word,others[0],others[1]],19);
+    return finish({type,question:"Fill the blank:",
+     statement:answer.replace(new RegExp("\\b"+word+"\\b"),"_____"),
+     choices,correct:choices.indexOf(word),explanation:answer});
+   }
+  }
+ }
+ if(type==="example"&&node.example){
+  const choices=pick([node.title,near[0].title,near[1].title],23);
+  return finish({type,question:"Which concept does this example show?",
+   statement:node.example,choices,correct:choices.indexOf(node.title),explanation:answer});
+ }
+ if(type==="ordering"){
+  const trio=[node,near[0],near[1]].sort((a,b)=>a.tier-b.tier||a.title.localeCompare(b.title));
+  if(new Set(trio.map(n=>n.tier)).size===3){
+   return finish({type,question:"Tap these in learning order, earliest foundation first.",
+    items:pick(trio.map(n=>n.title),29),order:trio.map(n=>n.title),explanation:answer});
+  }
+ }
+ const stems=["Which statement accurately summarizes ","Which summary is correct for ",
+  "Pick the accurate description of ","Which of these is true of "];
+ const choices=pick([answer,near[0].reinforce.answer,near[1].reinforce.answer],3);
+ return finish({type:"multiple-choice",question:stems[sd%stems.length]+node.title+"?",
+  choices,correct:choices.indexOf(answer),explanation:answer});
 }
 function blueprintAllocation(blueprint,total){
  const domains=(blueprint&&blueprint.domains)||[];
