@@ -161,7 +161,12 @@
   viewport.addEventListener("pointermove",onMove,{passive:false});
   viewport.addEventListener("pointerup",onEnd);
   viewport.addEventListener("pointercancel",onEnd);
-  viewport.addEventListener("pointercancel",onEnd);
+  /* Mobile pinch: stop the browser/WebView from claiming two-finger
+     gestures before pointer events can form a pinch. */
+  viewport.addEventListener("touchstart",e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+  viewport.addEventListener("touchmove",e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+  viewport.addEventListener("gesturestart",e=>e.preventDefault());
+  viewport.addEventListener("gesturechange",e=>e.preventDefault());
   viewport.addEventListener("lostpointercapture",e=>{if(pointers.has(e.pointerId))onEnd(e)});
   viewport.addEventListener("click",onClickCapture,true);
   viewport.addEventListener("contextmenu",onContext);

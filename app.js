@@ -565,9 +565,11 @@ function startView(){const vp=$("viewport");if(!vp||!layout.width)return;
  vp.scrollLeft=0;vp.scrollTop=Math.max(0,(layout.height*z-vp.clientHeight)/2)}
 function fitTree(){
  const d=positions(),v=$("viewport"),pad=16;
+ const _zp=$("zoomPct");
  const z=Math.max(.01,Math.min(1.15,Math.min((v.clientWidth-pad*2)/d.width,(v.clientHeight-pad*2)/d.height)));
  viewOffset={x:Math.max(0,(v.clientWidth-d.width*z)/2),y:Math.max(0,(v.clientHeight-d.height*z)/2)};
  zoom=z;renderGraph();v.scrollLeft=0;v.scrollTop=0;
+ const zp2=$("zoomPct");if(zp2)zp2.textContent=Math.round(zoom*100)+"%";
 }
 const SIDEBAR_STATE_KEY="sdggold.sidebar.collapsed.v1";
 function setSidebarCollapsed(collapsed,persist=true){

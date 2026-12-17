@@ -85,4 +85,9 @@ linear-gradient(110deg,#e3d3b8,#f5eddd 47%,#e8ddc9)}
 
 #notifications{font-size:22px;background:#243c4d;border:1px solid #d2bc8b;border-radius:50%}
 .toptools .user-btn{background:#243c4d;border:1px solid #d2bc8b;border-radius:999px;padding:0 8px 0 2px}
-dialog{max-width:min(400px,94vw)!important;border-radius:18px}
+dialog{border-radius:18px}
+/* Somniel Login: the compact panel is transparent by design and expects the
+   host to supply the surface. Give its dialog the app's glass surface. */
+#sdggold-somniel-dialog{background:linear-gradient(160deg,#1b3447,#0c1c2b 70%);border:2px solid #c49b5c;border-radius:22px;padding:14px;box-shadow:0 24px 80px #000c}
+#sdggold-somniel-dialog::backdrop{background:#030c14b8}
+#sdggold-somniel-dialog [data-somniel-login]{padding:6px 4px}
