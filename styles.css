@@ -55,3 +55,30 @@ linear-gradient(110deg,#e3d3b8,#f5eddd 47%,#e8ddc9)}
 @media (max-width:1280px){.topbar{padding:0 10px;gap:6px}.brand .sub{display:none}.brand strong{font-size:17px}.navbtn{padding:7px 9px;font-size:13px}.navbtn .glyph{font-size:17px}.navbtn .txt{display:none}.toptools{gap:6px}}
 @media (max-width:760px){.brand strong{font-size:16px}.navbtn .txt{display:none}.navbtn{padding:8px}}
 .modal{height:fit-content}
+
+/* --- Marcus round: zoom, density, smoothness, account --- */
+.graph,.graph *{touch-action:none}
+.toptools button{width:40px;height:40px;min-width:40px;min-height:40px;display:grid;place-items:center;font-size:20px;border-radius:50%}
+.toptools .user-btn{width:auto;min-width:40px;padding:0 4px}
+.user-circle{width:38px;height:38px}
+/* Compact: everything smaller so more is visible at once */
+#app{grid-template-rows:56px minmax(0,1fr)}
+.topbar{padding:0 14px}
+.stage{grid-template-rows:minmax(0,1fr) 54px}
+.statusbar{padding:6px 16px}.footicon{font-size:21px}.footlabel{font-size:13px}.progressbar{height:15px}
+.modal{padding:18px 20px}.modal h2{font-size:21px}.modal p,.modal li{font-size:13px;line-height:1.45}
+.modal .action{padding:8px 13px;font-size:13px;margin:4px 5px 4px 0}
+.study-panel{padding:18px 16px}.study-panel h2{font-size:22px;margin:10px 0 6px}
+.study-panel p{line-height:1.5}.study-dots span{width:18px;height:18px}.study-dots{gap:6px;margin:10px 0}
+.lesson-box{padding:14px 16px;margin:12px 0}.lesson-box h3{font-size:15px;margin:0 0 8px}
+.option-answer{padding:9px 11px;margin:6px 0;font-size:14px}
+.action{padding:9px 14px;font-size:13px}
+.sidebar{padding:14px 10px 12px}.sidebutton{min-height:32px;padding:6px 9px;font-size:13px}
+.navbtn{padding:7px 13px;font-size:14px}
+/* Somniel login panel themed to the app */
+[data-somniel-login]{font-size:13px;color:#e8ecef}
+[data-somniel-login] button{border-radius:14px}
+/* Sidebar: cheap transform-friendly transition, no shadow repaint storm */
+.workspace{transition:grid-template-columns .16s ease-out!important}
+.sidebar{will-change:contents}
+.node{transition:filter .12s}

@@ -605,7 +605,7 @@ document.querySelectorAll(".checkline input").forEach(b=>b.addEventListener("cha
 $("treeOptions").addEventListener("click",options);
 initSidebar();
 window.SDGTreeGestures.attach({viewport:$("viewport"),getZoom:()=>zoom,setZoom});
-$("settingsButton").addEventListener("click",()=>window.SDGReferenceSettings?.open());$("zoomFit").addEventListener("click",fitTree);
+$("zoomFit").addEventListener("click",fitTree);
 $("account").addEventListener("click",()=>modal("Learning Profile",b=>{
  const sync=window.SDGGoldProgressSync;
  b.append(mk("p",null,sync?sync.statusText():"Progress is stored in this browser and syncs to your Somniel account when you sign in."));

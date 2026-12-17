@@ -161,6 +161,7 @@
   viewport.addEventListener("pointermove",onMove,{passive:false});
   viewport.addEventListener("pointerup",onEnd);
   viewport.addEventListener("pointercancel",onEnd);
+  viewport.addEventListener("pointercancel",onEnd);
   viewport.addEventListener("lostpointercapture",e=>{if(pointers.has(e.pointerId))onEnd(e)});
   viewport.addEventListener("click",onClickCapture,true);
   viewport.addEventListener("contextmenu",onContext);

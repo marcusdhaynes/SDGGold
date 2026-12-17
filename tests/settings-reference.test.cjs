@@ -42,9 +42,12 @@ test("the public settings entry points and reader controls are all connected",()
   const panel=fs.readFileSync(path.join(root,"settings-panel.html"),"utf8");
   const ui=fs.readFileSync(path.join(root,"settings-ui.js"),"utf8");
   const app=fs.readFileSync(path.join(root,"app.js"),"utf8");
-  assert.match(page,/id="settingsButton"/);
+  /* Marcus, Dec 17 2026: the top-bar gear was replaced by the account /
+     Somniel login button; Settings opens from Tree Options instead. */
+  assert.doesNotMatch(page,/id="settingsButton"/);
+  assert.match(page,/id="account"/);
   assert.match(page,/settings-reference\.js/);assert.match(page,/settings-ui\.js/);assert.match(page,/settings\.css/);
-  assert.match(app,/settingsButton.*SDGReferenceSettings/);
+  assert.match(app,/SDGReferenceSettings\?\.open/);
   for(const id of ["ref-copy-all","ref-download-all","ref-reader-content","ref-reader-copy","ref-reader-download","ref-list","ref-close","ref-status"])assert.ok(panel.includes('id="'+id+'"'),"missing "+id);
   for(const action of ["loadAll","copyAll","copyOne","downloadOne","openFile"])assert.ok(ui.includes("function "+action+"("),"missing function "+action);
   assert.match(ui,/\.textContent=value/);
