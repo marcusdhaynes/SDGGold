@@ -12,6 +12,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         content=new WebView(this);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF102B3D));
+        content.setBackgroundColor(0xFF102B3D);
         WebSettings s=content.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(false);
@@ -33,6 +35,7 @@ public final class MainActivity extends Activity {
             }
         });
         android.widget.FrameLayout root=new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0xFF102B3D);
         root.addView(content);
         // targetSdk 35 enforces edge-to-edge: keep web content clear of the status/navigation bars.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
