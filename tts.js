@@ -24,11 +24,10 @@
     let mod;
     try{mod=await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")}
     catch(e){mod=await import("https://esm.run/kokoro-js@1.2.1")}
-    let hasGPU=false;
-    try{hasGPU=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch{}
-    const attempts=hasGPU?
-     [{dtype:"q8",device:"webgpu"},{dtype:"q8",device:"wasm"},{dtype:"q8",device:"cpu"}]:
-     [{dtype:"q8",device:"wasm"},{dtype:"q8",device:"cpu"}];
+    /* WASM q8 first: WebGPU q8 produced non-language audio on device.
+       WebGPU only as fp32 fallback. */
+    const attempts=[{dtype:"q8",device:"wasm"},{dtype:"q8",device:"cpu"},
+     {dtype:"fp32",device:"webgpu"}];
     let lastErr;
     for(const opts of attempts){
      try{return await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",opts)}
@@ -45,7 +44,7 @@
   if(cache.has(key))return cache.get(key);
   const tts=await loadTTS(onStatus);
   onStatus&&onStatus("Generating…");
-  const audio=await tts.generate(text,{voice:settings.voice,speed:settings.speed});
+  const audio=await tts.generate(text,{voice:settings.voice});
   const blob=audio.toBlob?audio.toBlob():new Blob([audio.audio],{type:"audio/wav"});
   const url=URL.createObjectURL(blob);
   cache.set(key,url);
@@ -71,8 +70,8 @@
   const status=document.createElement("span");status.className="tts-status";
   bar.append(scrub,replay,status);
   wrap.append(btn,bar);
-  el.prepend(wrap);
-  const audio=new Audio();audio.preload="auto";
+  el.classList.add("tts-host");el.append(wrap);
+  const audio=new Audio();audio.preload="auto";audio.playbackRate=settings.speed;
   const ui={reset(){btn.textContent="🔊";wrap.classList.remove("playing")}};
   let ready=false;
   async function ensure(){
