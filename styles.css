@@ -88,6 +88,10 @@ linear-gradient(110deg,#e3d3b8,#f5eddd 47%,#e8ddc9)}
 dialog{border-radius:18px}
 /* Somniel Login: the compact panel is transparent by design and expects the
    host to supply the surface. Give its dialog the app's glass surface. */
-#sdggold-somniel-dialog{background:linear-gradient(160deg,#1b3447,#0c1c2b 70%)!important;border:2px solid #c49b5c!important;border-radius:22px!important;padding:14px!important;box-shadow:0 24px 80px #000c!important}
+/* The login panel itself is unchanged (canonical Somniel Login, compact +
+   host-theme). Like every other app, the host supplies the surface behind it:
+   small and condensed, in SDGGold's own navy/gold, with the app palette
+   handed to the panel through its --somniel-* variables. */
+#sdggold-somniel-dialog{--somniel-surface:#1b3447;--somniel-deep:#0c1c2b;--somniel-accent:#e5b85e;--somniel-accent-2:#3fd3f4;--somniel-accent-3:#d879e9;--somniel-text:#f6f1e6;--somniel-muted:#c4d2db;--somniel-border:#bd9b5b;width:min(400px,94vw)!important;background:linear-gradient(180deg,#1b3447,#0c1c2b 88%)!important;border:2px solid #c49b5c!important;border-radius:22px!important;padding:12px!important;box-shadow:0 24px 80px #000c!important}
 #sdggold-somniel-dialog::backdrop{background:#030c14b8}
-#sdggold-somniel-dialog [data-somniel-login]{padding:6px 4px}
+#sdggold-somniel-dialog [data-somniel-login]{padding:4px 2px}
