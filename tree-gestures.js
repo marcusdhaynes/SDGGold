@@ -102,7 +102,7 @@
    const p=record(e);pointers.set(e.pointerId,p);
    if(pointers.size>=2){
     e.preventDefault();const next=pair();
-    if(pinch&&next&&pinch.distance>2&&next.distance>2&&!win.__SDG_NATIVE_PINCH)
+    if(pinch&&next&&pinch.distance>2&&next.distance>2)
      update(zoomAt(camera,camera.z*next.distance/pinch.distance,pinch.middle,next.middle));
     pinch=next;dragged=everPinched=true;active();return;
    }
@@ -171,8 +171,13 @@
   for(const name of ["gesturestart","gesturechange"])listen(viewport,name,e=>e.preventDefault(),{passive:false});
   listen(win,"blur",()=>{stop();pointers.clear();origin=last=pinch=null;dragged=false;viewport.classList.remove("is-panning")});
   const nativePinch=(factor,cx,cy)=>{
-   if(!Number.isFinite(factor)||factor<=0)return;
-   stop();everPinched=true;suppressUntil=now()+500;setZoom(camera.z*factor,{clientX:cx,clientY:cy});
+   // Old Android shells send native callbacks as well as PointerEvents.
+   // Prefer the web gesture and never apply the same pinch twice.
+   if(!Number.isFinite(factor)||factor<=0||pointers.size||now()<suppressUntil)return;
+   const ratio=win.__SDG_NATIVE_PINCH?(win.devicePixelRatio||1):1;
+   const x=cx/ratio,y=cy/ratio;
+   if(!Number.isFinite(x)||!Number.isFinite(y)||x<rect.left||x>rect.left+area.width||y<rect.top||y>rect.top+area.height)return;
+   stop();setZoom(camera.z*factor,{clientX:x,clientY:y});
   };
   win.SDGNativePinch=nativePinch;
   const observer=typeof win.ResizeObserver==="function"?new win.ResizeObserver(measure):null;
