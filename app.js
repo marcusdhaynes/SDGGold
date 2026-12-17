@@ -49,7 +49,7 @@ return data;
 function stored(key){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
 let course=(()=>{try{return validate(stored(COURSE_STORE))}catch{return SAMPLE}})();
 let store=stored(STORE),progress=store&&store.title===course.title?store.levels||{}:course===SAMPLE?{observation:10,questions:10,comparison:10,evidence:6,synthesis:4}:{};
-let viewOffset={x:0,y:0};
+let treeCamera=null;
 let saved=stored("sdggold.saved.v4")||[],recent=stored("sdggold.recent.v4")||[],zoom=1,section="all",current=null,revealed=false;
 const emptyStudy=()=>({seen:{},provisional:{},retest:{},review:{},mocks:[],checkpoints:0,updated:0,tenStage:true});
 let study=store&&store.title===course.title&&store.study?{...emptyStudy(),...store.study}:emptyStudy();
@@ -102,9 +102,10 @@ function treeGuide(layout){
  select.addEventListener("change",()=>{
   const band=layout.bands.find(x=>x.id===select.value);
   const dest=band?band.top:layout.pos.get(course.course?.mastery_node_id)?.y||0;
-  view.scrollTop=Math.max(0,Math.round(dest*zoom-view.clientHeight*.18));
-  if(select.value==="__mastery")view.scrollLeft=Math.max(0,Math.round((layout.pos.get(course.course?.mastery_node_id)?.x||0)*zoom-view.clientWidth*.45));
-  else view.scrollLeft=0;
+  if(!select.value)return;
+  const z=treeCamera.state.z;
+  const x=select.value==="__mastery"?(layout.pos.get(course.course?.mastery_node_id)?.x||0)*z-view.clientWidth*.45:0;
+  treeCamera.jump(x,dest*z-view.clientHeight*.18);
  });
  const toggle=mk("button","tree-connections",showAllConnections?"All links · ON":"All links · OFF");
  toggle.type="button";toggle.title="Toggle all exact prerequisite links. Default groups final mastery prerequisites into track-readiness collectors.";
@@ -114,11 +115,12 @@ function treeGuide(layout){
  panel.replaceChildren(counts,select,toggle,hint);
 }
 function renderGraph(){
- const layout=positions(),{pos,width,height,bands,collectors}=layout,view=$("viewport"),ox=view.scrollLeft,oy=view.scrollTop;
- const graph=$("graph"),spacer=$("spacer"),svg=$("lines"),root=$("nodes");
- graph.style.width=width+"px";graph.style.height=height+"px";graph.style.transform="translate("+viewOffset.x+"px,"+viewOffset.y+"px) scale("+zoom+")";
+ const layout=positions(),{pos,width,height,bands,collectors}=layout;
+ const graph=$("graph"),svg=$("lines"),root=$("nodes");
+ graph.style.width=width+"px";graph.style.height=height+"px";
+ treeCamera.setSize(width,height);
+ graph.classList.remove("focus-links");
  graph.classList.toggle("show-all-links",showAllConnections);
- spacer.style.width=Math.ceil(viewOffset.x+width*zoom)+"px";spacer.style.height=Math.ceil(viewOffset.y+height*zoom)+"px";
  svg.setAttribute("viewBox","0 0 "+width+" "+height);svg.replaceChildren();root.replaceChildren();
  for(const previous of graph.querySelectorAll(".track-band,.tree-stage-marker"))previous.remove();
  const milestone=course.nodes.find(n=>n.id===course.course?.mastery_node_id);
@@ -193,12 +195,13 @@ function renderGraph(){
   const dots=mk("span","node-dots");for(let i=0;i<MAX_LEVEL;i++)dots.append(mk("span","node-dot"+(i<v?" filled":"")));
   core.append(dots);b.append(core,mk("span","node-corner",st==="mastered"?"✓":st==="locked"?"🔒":v?v+"/"+MAX_LEVEL:""));
   if(st==="mastered")b.append(mk("span","laurel","❧"));
-  b.addEventListener("mouseenter",()=>focusLinks(n.id));b.addEventListener("mouseleave",()=>focusLinks(null));
-  b.addEventListener("focus",()=>focusLinks(n.id));b.addEventListener("blur",()=>focusLinks(null));
+  const hover=()=>matchMedia("(hover: hover) and (pointer: fine)").matches&&!$("viewport").classList.contains("is-panning");
+  b.addEventListener("mouseenter",()=>{if(hover())focusLinks(n.id)});b.addEventListener("mouseleave",()=>{if(hover())focusLinks(null)});
+  b.addEventListener("focus",()=>{if(b.matches(":focus-visible")){treeCamera.reveal(p.x,p.y,235,79);focusLinks(n.id)}});
+  b.addEventListener("blur",()=>{if(graph.classList.contains("focus-links"))focusLinks(null)});
   b.addEventListener("click",()=>open(n.id));root.append(b);
  }
  treeGuide(layout);
- view.scrollLeft=ox;view.scrollTop=oy;
 }
 function refresh(){
 filters();renderGraph();
@@ -542,37 +545,14 @@ if(view==="insights")modal("Insights",b=>{const mastered=course.nodes.filter(n=>
   mk("p",null,(()=>{const parts=study.mocks.filter(m=>m.kind==="part"),cums=study.mocks.filter(m=>m.kind==="cumulative");
    return "Part exams: "+(parts.length?parts.map(m=>m.pct+"%").join(", "):"none yet")+". Cumulative exams: "+(cums.length?cums.map(m=>m.pct+"%").join(", "):"none yet")+". Part and cumulative exams never lock progress and do not count toward exam readiness."})()))});
 }
-// Zoom transforms the already-rendered graph without rebuilding hundreds of nodes.
- // Wheel/pinch zoom stays anchored to the pointer. The Fit control resets the view.
-function setZoom(value,anchor){
- const v=$("viewport"),graph=$("graph"),spacer=$("spacer"),G=window.SDGTreeGestures;
- const next=G.clampZoom(value),before=zoom;
- if(Math.abs(next-before)<.00001)return;
- const rect=v.getBoundingClientRect();
- const ax=Number.isFinite(anchor?.clientX)?anchor.clientX-rect.left:v.clientWidth/2;
- const ay=Number.isFinite(anchor?.clientY)?anchor.clientY-rect.top:v.clientHeight/2;
- const target=G.anchorZoom(before,next,v.scrollLeft,v.scrollTop,ax,ay);
- zoom=next;
- const width=parseFloat(graph.style.width)||positions().width;
- const height=parseFloat(graph.style.height)||positions().height;
- graph.style.transform="translate("+viewOffset.x+"px,"+viewOffset.y+"px) scale("+zoom+")";
- spacer.style.width=Math.ceil(viewOffset.x+width*zoom)+"px";
- spacer.style.height=Math.ceil(viewOffset.y+height*zoom)+"px";
- v.scrollLeft=target.left;v.scrollTop=target.top;
- const zp=$("zoomPct");if(zp)zp.textContent=Math.round(zoom*100)+"%";
- 
+// All navigation uses the same camera; fitting never rebuilds the graph.
+function setZoom(value,anchor){treeCamera.setZoom(value,anchor)}
+function startView(){
+ const vp=$("viewport");if(!vp)return;
+ const z=Math.min(1,Math.max(.55,vp.clientWidth/1600));
+ treeCamera.jump(0,0,z);
 }
-function startView(){const vp=$("viewport");if(!vp||!layout.width)return;
- const z=Math.min(0.6,Math.max(0.3,vp.clientWidth/1600));setZoom(z,0,0);
- vp.scrollLeft=0;vp.scrollTop=Math.max(0,(layout.height*z-vp.clientHeight)/2)}
-function fitTree(){
- const d=positions(),v=$("viewport"),pad=16;
- const _zp=$("zoomPct");
- const z=Math.max(.01,Math.min(1.15,Math.min((v.clientWidth-pad*2)/d.width,(v.clientHeight-pad*2)/d.height)));
- viewOffset={x:Math.max(0,(v.clientWidth-d.width*z)/2),y:Math.max(0,(v.clientHeight-d.height*z)/2)};
- zoom=z;renderGraph();v.scrollLeft=0;v.scrollTop=0;
- const zp2=$("zoomPct");if(zp2)zp2.textContent=Math.round(zoom*100)+"%";
-}
+function fitTree(){treeCamera.fit(16)}
 const SIDEBAR_STATE_KEY="sdggold.sidebar.collapsed.v1";
 function setSidebarCollapsed(collapsed,persist=true){
  const root=$("app"),toggle=$("sidebarToggle");
@@ -593,7 +573,7 @@ function initSidebar(){
  document.querySelectorAll(".sidebar-compact-control").forEach(button=>button.addEventListener("click",()=>{
    const target=button.dataset.expandControl;
    setSidebarCollapsed(false);
-   requestAnimationFrame(()=>$(target)?.focus());
+   requestAnimationFrame(()=>$(target)?.focus({preventScroll:true}));
  }));
  document.querySelectorAll(".sidebutton").forEach(button=>{
    const name=button.querySelector(".side-label")?.textContent.trim();
@@ -609,8 +589,12 @@ document.querySelectorAll(".checkline input").forEach(b=>b.addEventListener("cha
 ["search","subject","level","type"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",renderGraph));
 $("treeOptions").addEventListener("click",options);
 initSidebar();
-window.SDGTreeGestures.attach({viewport:$("viewport"),getZoom:()=>zoom,setZoom});
-$("zoomFit").addEventListener("click",fitTree);$("zoomIn")?.addEventListener("click",()=>setZoom(zoom*1.3));$("zoomOut")?.addEventListener("click",()=>setZoom(zoom/1.3));
+treeCamera=window.SDGTreeGestures.attach({viewport:$("viewport"),graph:$("graph"),onChange:state=>{
+ zoom=state.z;
+ const zp=$("zoomPct");if(zp){const next=Math.round(zoom*100)+"%";if(zp.textContent!==next)zp.textContent=next}
+}});
+$("settingsGear").addEventListener("click",options);
+$("zoomFit").addEventListener("click",fitTree);$("zoomIn")?.addEventListener("click",()=>setZoom(treeCamera.state.z*1.3));$("zoomOut")?.addEventListener("click",()=>setZoom(treeCamera.state.z/1.3));
 $("account").addEventListener("click",()=>modal("Learning Profile",b=>{
  const sync=window.SDGGoldProgressSync;
  b.append(mk("p",null,sync?sync.statusText():"Progress is stored in this browser and syncs to your Somniel account when you sign in."));
