@@ -52,6 +52,6 @@ linear-gradient(110deg,#e3d3b8,#f5eddd 47%,#e8ddc9)}
 .tts-settings select{width:100%;margin:6px 0;padding:8px;border-radius:10px}
 .tts-settings input[type=range]{width:70%;vertical-align:middle}
 
-@media (max-width:1180px){.topbar{padding:0 12px;gap:8px}.brand .sub{display:none}.navbtn{padding:8px 10px;font-size:13px}.navbtn .glyph{font-size:17px}}
+@media (max-width:1280px){.topbar{padding:0 10px;gap:6px}.brand .sub{display:none}.brand strong{font-size:17px}.navbtn{padding:7px 9px;font-size:13px}.navbtn .glyph{font-size:17px}.navbtn .txt{display:none}.toptools{gap:6px}}
 @media (max-width:760px){.brand strong{font-size:16px}.navbtn .txt{display:none}.navbtn{padding:8px}}
 .modal{height:fit-content}
