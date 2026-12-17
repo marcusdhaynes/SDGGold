@@ -554,9 +554,9 @@ function setZoom(value,anchor){
  
 }
 function fitTree(){
- const d=positions(),v=$("viewport"),pad=56;
+ const d=positions(),v=$("viewport"),pad=16;
  const z=Math.max(.03,Math.min(1.15,Math.min((v.clientWidth-pad*2)/d.width,(v.clientHeight-pad*2)/d.height)));
- viewOffset={x:Math.max(pad,(v.clientWidth-d.width*z)/2),y:Math.max(pad,(v.clientHeight-d.height*z)/2)};
+ viewOffset={x:Math.max(0,(v.clientWidth-d.width*z)/2),y:Math.max(0,(v.clientHeight-d.height*z)/2)};
  zoom=z;renderGraph();v.scrollLeft=0;v.scrollTop=0;
 }
 const SIDEBAR_STATE_KEY="sdggold.sidebar.collapsed.v1";
