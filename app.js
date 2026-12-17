@@ -557,6 +557,7 @@ function setZoom(value,anchor){
  spacer.style.width=Math.ceil(viewOffset.x+width*zoom)+"px";
  spacer.style.height=Math.ceil(viewOffset.y+height*zoom)+"px";
  v.scrollLeft=target.left;v.scrollTop=target.top;
+ const zp=$("zoomPct");if(zp)zp.textContent=Math.round(zoom*100)+"%";
  
 }
 function startView(){const vp=$("viewport");if(!vp||!layout.width)return;
@@ -605,7 +606,7 @@ document.querySelectorAll(".checkline input").forEach(b=>b.addEventListener("cha
 $("treeOptions").addEventListener("click",options);
 initSidebar();
 window.SDGTreeGestures.attach({viewport:$("viewport"),getZoom:()=>zoom,setZoom});
-$("zoomFit").addEventListener("click",fitTree);
+$("zoomFit").addEventListener("click",fitTree);$("zoomIn")?.addEventListener("click",()=>setZoom(zoom*1.3));$("zoomOut")?.addEventListener("click",()=>setZoom(zoom/1.3));
 $("account").addEventListener("click",()=>modal("Learning Profile",b=>{
  const sync=window.SDGGoldProgressSync;
  b.append(mk("p",null,sync?sync.statusText():"Progress is stored in this browser and syncs to your Somniel account when you sign in."));

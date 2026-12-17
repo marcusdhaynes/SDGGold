@@ -82,3 +82,7 @@ linear-gradient(110deg,#e3d3b8,#f5eddd 47%,#e8ddc9)}
 .workspace{transition:grid-template-columns .16s ease-out!important}
 .sidebar{will-change:contents}
 .node{transition:filter .12s}
+
+#notifications{font-size:22px;background:#243c4d;border:1px solid #d2bc8b;border-radius:50%}
+.toptools .user-btn{background:#243c4d;border:1px solid #d2bc8b;border-radius:999px;padding:0 8px 0 2px}
+dialog{max-width:min(400px,94vw)!important;border-radius:18px}

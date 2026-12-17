@@ -1,7 +1,7 @@
 /* SDGGold cloud course library: Auth + isolated versioned course endpoint. NO AI calls. */
 (function(root,factory){root.SDGCourseCloud=factory(root)})(window,function(root){
 "use strict";
-const URL="https://tbrqqjrzknhdnwcpkqro.supabase.co";
+const SB_URL="https://tbrqqjrzknhdnwcpkqro.supabase.co";
 const PUB="sb_publishable_BlALANbrrBPf_0IHiuL7HQ_55P6XiTS";
 let client=null,loading=null,authListeners=[];
 function subscribe(callback){authListeners.push(callback);return()=>{authListeners=authListeners.filter(x=>x!==callback)}}
@@ -17,7 +17,7 @@ async function getClient(){
   document.head.append(s);
  });
  const lib=await loading;
- client=lib.createClient(URL,PUB,{auth:{detectSessionInUrl:true,autoRefreshToken:true,persistSession:true}});
+ client=lib.createClient(SB_URL,PUB,{auth:{detectSessionInUrl:true,autoRefreshToken:true,persistSession:true}});
  client.auth.onAuthStateChange((_type,session)=>inform(session));
  return client;
 }
@@ -53,7 +53,7 @@ async function signOut(){
  const c=await getClient(),r=await c.auth.signOut();if(r.error)throw r.error;
 }
 async function request(action,params={},body=null,needsAuth=false){
- const u=new URL(URL+"/functions/v1/sdggold-courses");u.searchParams.set("action",action);
+ const u=new URL(SB_URL+"/functions/v1/sdggold-courses");u.searchParams.set("action",action);
  for(const [k,v] of Object.entries(params))if(v!==undefined&&v!==null)u.searchParams.set(k,String(v));
  let token;
  if(needsAuth){const s=await session();token=s?.access_token;if(!token)throw Error("Sign in with Somniel first.")}
@@ -76,5 +76,5 @@ function save(pack,visibility="private",expected_version=null,publication_review
 function remove(id){return request("delete",{}, {id},true)}
 function progressGet(course_key){return request("progress",{course_key},null,true)}
 function progressSave(course_key,snapshot){return request("progress_save",{},{course_key,snapshot,client_updated:snapshot.updated||Date.now()},true)}
-return {URL,getClient,session,subscribe,signIn,signOut,listPublic,listMine,load,revisions,getRevision,save,remove,progressGet,progressSave};
+return {URL:SB_URL,getClient,session,subscribe,signIn,signOut,listPublic,listMine,load,revisions,getRevision,save,remove,progressGet,progressSave};
 });
