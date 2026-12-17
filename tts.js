@@ -12,7 +12,7 @@
   ["bf_isabella","Isabella · British Female"],["bm_george","George · British Male"],
   ["bm_fable","Fable · British Male"]];
  const KEY="sdggold.voice.v1";
- let settings={voice:"af_heart",speed:1,autoplay:false};
+ let settings={enabled:false,voice:"af_heart",speed:1,autoplay:false};
  try{settings={...settings,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{}
  const saveSettings=()=>{try{localStorage.setItem(KEY,JSON.stringify(settings))}catch{}};
  let ttsPromise=null;
@@ -39,6 +39,7 @@
   }
   return ttsPromise;
  }
+ const chunksOf=text=>text.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(x=>x.trim()).filter(Boolean)||[text];
  async function synth(text,onStatus){
   const key=settings.voice+"|"+settings.speed+"|"+text;
   if(cache.has(key))return cache.get(key);
@@ -73,27 +74,22 @@
   el.classList.add("tts-host");el.append(wrap);
   const audio=new Audio();audio.preload="auto";audio.playbackRate=settings.speed;
   const ui={reset(){btn.textContent="🔊";wrap.classList.remove("playing")}};
-  let ready=false;
-  async function ensure(){
-   if(ready)return true;
-   btn.textContent="…";wrap.classList.add("open");status.textContent="";
-   try{
-    audio.src=await synth(text,s=>{status.textContent=s});
-    status.textContent="";ready=true;return true;
-   }catch(e){
-    btn.textContent="🔊";status.textContent="Voice unavailable: "+(e&&e.message?e.message:e);
-    console.warn("Kokoro TTS failed",e);return false;
-   }
-  }
-  async function play(fromStart){
-   if(current&&current.audio!==audio)stopCurrent();
-   if(!(await ensure()))return;
-   if(fromStart)audio.currentTime=0;
-   wrap.classList.add("open","playing");
-   btn.textContent="⏸";
-   current={audio,ui};
+  const chunks=chunksOf(text);let chunkIdx=0,playing=false;
+  async function playChunk(i){
+   chunkIdx=i;
+   if(i>=chunks.length){btn.textContent="↺";wrap.classList.remove("playing");playing=false;
+    if(current&&current.audio===audio)current=null;return}
+   btn.textContent="…";wrap.classList.add("open");
+   try{audio.src=await synth(chunks[i],st=>{status.textContent=st})}
+   catch(e){btn.textContent="🔊";status.textContent="Voice unavailable: "+(e&&e.message?e.message:e);return}
+   status.textContent="";audio.playbackRate=settings.speed;
+   /* Prefetch next sentence while this one plays: no gaps. */
+   if(i+1<chunks.length)synth(chunks[i+1]).catch(()=>{});
+   playing=true;current={audio,ui};wrap.classList.add("playing");btn.textContent="⏸";
    try{await audio.play()}catch{btn.textContent="▶"}
   }
+  async function play(fromStart){if(current&&current.audio!==audio)stopCurrent();
+   playChunk(fromStart?0:chunkIdx)}
   btn.addEventListener("click",e=>{
    e.stopPropagation();
    if(!audio.paused){audio.pause();btn.textContent="▶";wrap.classList.remove("playing");return}
@@ -101,22 +97,20 @@
   });
   replay.addEventListener("click",e=>{e.stopPropagation();play(true)});
   scrub.addEventListener("input",()=>{
-   if(audio.duration)audio.currentTime=scrub.value/1000*audio.duration;
+   if(audio.duration){const pos=scrub.value/1000*chunks.length;const i=Math.min(chunks.length-1,Math.floor(pos));if(i!==chunkIdx)playChunk(i);else audio.currentTime=(pos-i)*audio.duration}
   });
   scrub.addEventListener("click",e=>e.stopPropagation());
   audio.addEventListener("timeupdate",()=>{
-   if(audio.duration)scrub.value=String(Math.round(audio.currentTime/audio.duration*1000));
+   if(audio.duration)scrub.value=String(Math.round((chunkIdx+audio.currentTime/audio.duration)/chunks.length*1000));
   });
-  audio.addEventListener("ended",()=>{
-   btn.textContent="↺";wrap.classList.remove("playing");
-   if(current&&current.audio===audio)current=null;
-  });
+  audio.addEventListener("ended",()=>{if(playing)playChunk(chunkIdx+1)});
   if(settings.autoplay&&el.closest(".lesson-box")&&el.tagName==="P"&&!root.__ttsAutoPlayed){
    root.__ttsAutoPlayed=true;setTimeout(()=>play(true),350);
   }
  }
  const SELECTOR=".lesson-box p,.lesson-box h3,.option-answer,.notice,#modalBody p";
  function scan(){
+  if(!settings.enabled)return;
   document.querySelectorAll(SELECTOR).forEach(el=>{
    if(el.closest(".tts-wrap"))return;
    attach(el);
@@ -148,7 +142,19 @@
   test.textContent="▶ Test voice";
   const testText=document.createElement("p");testText.textContent="This is your SDGGold narrator. Every lesson and question can be read aloud.";
   test.addEventListener("click",()=>{attach(testText);testText.querySelector(".tts-btn")?.click()});
-  box.append(h,note,voiceSel,speed,speedLabel,auto,test,testText);
+  const enable=document.createElement("label");enable.className="checkline";
+  const enableBox=document.createElement("input");enableBox.type="checkbox";enableBox.checked=!!settings.enabled;
+  enableBox.addEventListener("change",()=>{
+   settings.enabled=enableBox.checked;saveSettings();
+   if(settings.enabled){loadTTS().catch(()=>{});scan();
+    /* Pre-generate visible text so first tap plays immediately. */
+    document.querySelectorAll(".lesson-box p").forEach(el=>{
+     const t=(el.textContent||"").trim();if(t)synth(chunksOf(t)[0]).catch(()=>{})});
+   }else{stopCurrent();document.querySelectorAll(".tts-wrap").forEach(w=>w.remove());
+    document.querySelectorAll("[data-tts-done]").forEach(el=>delete el.dataset.ttsDone)}
+  });
+  enable.append(enableBox,document.createTextNode(" Enable voice buttons"));
+  box.append(h,enable,note,voiceSel,speed,speedLabel,auto,test,testText);
   container.append(box);
   scan();
  }
@@ -156,6 +162,7 @@
  if(typeof MutationObserver!=="undefined"){
   new MutationObserver(()=>scan()).observe(document.documentElement,{childList:true,subtree:true});
  }
+ if(settings.enabled)loadTTS().catch(()=>{});
  if(document.readyState!=="loading")scan();
  else document.addEventListener("DOMContentLoaded",scan);
 })(typeof globalThis!=="undefined"?globalThis:this);
