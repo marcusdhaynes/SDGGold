@@ -203,3 +203,47 @@ html,body{height:100%;overflow:hidden}
     font-size:15px;
   }
 }
+
+/* Camera layer: transform only; never resize a scroll spacer on input. */
+.graph-viewport{overflow:hidden!important;overflow:clip!important;contain:layout paint;touch-action:none;scroll-behavior:auto!important;-webkit-touch-callout:none}
+.graph-spacer{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;overflow:visible}
+.graph{transform-origin:0 0;will-change:transform;transition:none!important}
+.graph-viewport.is-panning .node,.graph-viewport.is-panning .wire,.graph-viewport.is-panning .wire-back{transition:none!important}
+.graph-viewport.is-panning .node:hover,.graph-viewport.is-panning .node:active{transform:none!important}
+.toptools{display:flex!important;flex:0 0 auto;gap:6px;margin-left:auto}
+.toptools button{flex:0 0 auto}
+.toptools #settingsGear{background:#243c4d;border:1px solid #d2bc8b;color:#e5be76}
+.toptools #account{display:grid;place-items:center;padding:0;min-width:40px;width:40px}
+.toptools #account .user-circle{width:36px;height:36px}
+.workspace{transition:none!important}
+.sidebar{will-change:auto!important}
+@media(max-width:820px){
+ #app{--sidebar-width:62px;grid-template-rows:auto minmax(0,1fr)!important}
+ #app .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:44px 39px;gap:0 8px;padding:max(3px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left));max-height:none;overflow:hidden}
+ .topbar .identity{grid-column:1;grid-row:1;min-width:0}
+ .topbar .toptools{grid-column:2;grid-row:1;justify-self:end;margin:0}
+ .topbar .topnav{grid-column:1/-1;grid-row:2;width:100%;min-width:0;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;margin:0;padding:2px;gap:2px}
+ .topbar .navbtn{flex:1 0 42px;padding:4px 8px;min-height:32px}
+ .topbar .toptools button{min-width:40px;min-height:40px;width:40px;height:40px}
+ .topbar .brand{font-size:clamp(17px,5vw,23px)}
+ .topbar .brand-mark{font-size:21px}
+ #app .workspace{position:relative;grid-template-columns:62px minmax(0,1fr)!important}
+ #app .workspace .stage{grid-column:2;grid-row:1}
+ #app .workspace .sidebar{position:absolute;z-index:9;inset:0 auto 0 0;width:min(228px,calc(100vw - 35px));height:100%;contain:layout paint;transition:width 150ms cubic-bezier(.2,.75,.25,1)!important;box-shadow:4px 0 14px #07182780}
+ #app.sidebar-collapsed .workspace .sidebar{width:62px;box-shadow:none}
+ #app .sidebar .sidebar-toggle{min-height:40px;min-width:34px}
+ .tree-navigator{backdrop-filter:none}
+ .canvas-view .zoomtools .fitbtn{min-width:40px;min-height:40px;width:40px;height:40px}
+ .tree-jump{min-width:0;max-width:100%;flex:1 1 80px}
+ .tree-connections{min-height:36px}
+}
+@media(max-height:450px) and (max-width:820px){
+ #app .topbar{grid-template-rows:40px 32px}
+ .tree-navigator{gap:3px;padding:4px}
+}
+@media(hover:none),(pointer:coarse){
+ .node:hover,.node:active{transform:none}
+ .node:hover{filter:none}
+ .track-collector:hover{filter:none}
+}
+@media(prefers-reduced-motion:reduce){#app .workspace .sidebar{transition:none!important}}
