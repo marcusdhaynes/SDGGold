@@ -49,6 +49,7 @@ return data;
 function stored(key){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
 let course=(()=>{try{return validate(stored(COURSE_STORE))}catch{return SAMPLE}})();
 let store=stored(STORE),progress=store&&store.title===course.title?store.levels||{}:course===SAMPLE?{observation:10,questions:10,comparison:10,evidence:6,synthesis:4}:{};
+let viewOffset={x:0,y:0};
 let saved=stored("sdggold.saved.v4")||[],recent=stored("sdggold.recent.v4")||[],zoom=1,section="all",current=null,revealed=false;
 const emptyStudy=()=>({seen:{},provisional:{},retest:{},review:{},mocks:[],checkpoints:0,updated:0,tenStage:true});
 let study=store&&store.title===course.title&&store.study?{...emptyStudy(),...store.study}:emptyStudy();
@@ -115,9 +116,9 @@ function treeGuide(layout){
 function renderGraph(){
  const layout=positions(),{pos,width,height,bands,collectors}=layout,view=$("viewport"),ox=view.scrollLeft,oy=view.scrollTop;
  const graph=$("graph"),spacer=$("spacer"),svg=$("lines"),root=$("nodes");
- graph.style.width=width+"px";graph.style.height=height+"px";graph.style.transform="scale("+zoom+")";
+ graph.style.width=width+"px";graph.style.height=height+"px";graph.style.transform="translate("+viewOffset.x+"px,"+viewOffset.y+"px) scale("+zoom+")";
  graph.classList.toggle("show-all-links",showAllConnections);
- spacer.style.width=Math.ceil(width*zoom)+"px";spacer.style.height=Math.ceil(height*zoom)+"px";
+ spacer.style.width=Math.ceil(viewOffset.x+width*zoom)+"px";spacer.style.height=Math.ceil(viewOffset.y+height*zoom)+"px";
  svg.setAttribute("viewBox","0 0 "+width+" "+height);svg.replaceChildren();root.replaceChildren();
  for(const previous of graph.querySelectorAll(".track-band,.tree-stage-marker"))previous.remove();
  const milestone=course.nodes.find(n=>n.id===course.course?.mastery_node_id);
@@ -546,19 +547,17 @@ function setZoom(value,anchor){
  zoom=next;
  const width=parseFloat(graph.style.width)||positions().width;
  const height=parseFloat(graph.style.height)||positions().height;
- graph.style.transform="scale("+zoom+")";
- spacer.style.width=Math.ceil(width*zoom)+"px";
- spacer.style.height=Math.ceil(height*zoom)+"px";
+ graph.style.transform="translate("+viewOffset.x+"px,"+viewOffset.y+"px) scale("+zoom+")";
+ spacer.style.width=Math.ceil(viewOffset.x+width*zoom)+"px";
+ spacer.style.height=Math.ceil(viewOffset.y+height*zoom)+"px";
  v.scrollLeft=target.left;v.scrollTop=target.top;
  
 }
 function fitTree(){
- const d=positions(),v=$("viewport");
- const z=Math.max(.1,Math.min(1.15,Math.min((v.clientWidth-48)/d.width,(v.clientHeight-48)/d.height)));
- setZoom(z);
- /* Center the fitted tree in the viewport, like a map fit-bounds. */
- v.scrollLeft=Math.max(0,(d.width*z-v.clientWidth)/2);
- v.scrollTop=Math.max(0,(d.height*z-v.clientHeight)/2);
+ const d=positions(),v=$("viewport"),pad=56;
+ const z=Math.max(.08,Math.min(1.15,Math.min((v.clientWidth-pad*2)/d.width,(v.clientHeight-pad*2)/d.height)));
+ viewOffset={x:Math.max(pad,(v.clientWidth-d.width*z)/2),y:Math.max(pad,(v.clientHeight-d.height*z)/2)};
+ zoom=z;renderGraph();v.scrollLeft=0;v.scrollTop=0;
 }
 const SIDEBAR_STATE_KEY="sdggold.sidebar.collapsed.v1";
 function setSidebarCollapsed(collapsed,persist=true){
