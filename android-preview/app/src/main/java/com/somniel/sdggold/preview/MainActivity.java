@@ -85,17 +85,9 @@ public final class MainActivity extends Activity {
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        /* The page does its own pinch zoom; the WebView's built-in zoom must
-           not compete for the gesture. A native scale detector bridges pinch
-           straight into the page zoom as a guarantee. */
+        // The shared PointerEvent camera owns gestures on the track.
+        // Disable built-in WebView zoom without a competing native scale detector.
         s.setSupportZoom(false); s.setBuiltInZoomControls(false); s.setDisplayZoomControls(false);
-        final android.view.ScaleGestureDetector scaler=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
-            @Override public boolean onScale(android.view.ScaleGestureDetector d){
-                content.evaluateJavascript("window.SDGNativePinch&&window.SDGNativePinch("+d.getScaleFactor()+","+d.getFocusX()+","+d.getFocusY()+")",null);
-                return true;
-            }
-        });
-        content.setOnTouchListener((v,ev)->{scaler.onTouchEvent(ev);return false;});
         content.addJavascriptInterface(new ShellBridge(),"SDGShell");
         WebViewAssetLoader assets=new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/",new WebRootHandler()).build();
@@ -105,7 +97,7 @@ public final class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView view,String url){
                 String build=appliedVersion!=null?appliedVersion:bundledVersion();
-                StringBuilder js=new StringBuilder("window.__SDG_NATIVE_PINCH=true;window.__SDG_BUILD=");
+                StringBuilder js=new StringBuilder("window.__SDG_NATIVE_PINCH=false;window.__SDG_BUILD=");
                 js.append(JSONObject.quote(build==null?"":build.substring(0,Math.min(7,build.length())))).append(";");
                 if(shellUpdateTag!=null)js.append("window.__SDG_SHELL_UPDATE=").append(JSONObject.quote(shellUpdateTag)).append(";");
                 view.evaluateJavascript(js.toString(),null);
