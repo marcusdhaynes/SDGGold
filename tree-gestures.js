@@ -23,7 +23,7 @@
  function attach({viewport,getZoom,setZoom}){
   if(!viewport||typeof getZoom!=="function"||typeof setZoom!=="function")throw Error("Tree gesture viewport and zoom methods are required.");
   const pointers=new Map();
-  let dragId=null,dragOrigin=null,lastPoint=null,pinchLast=null,dragged=false,suppressClick=false,resetClickTask=null;
+  let dragId=null,dragOrigin=null,lastPoint=null,pinchLast=null,dragged=false,suppressClick=false,resetClickTask=null,velocity={x:0,y:0},lastMoveAt=0,glideTask=null;
   const isBlockedTarget=target=>{
    const element=target?.closest?.("input,select,textarea,[contenteditable],.tree-navigator,.zoomtools");
    return Boolean(element);
@@ -43,10 +43,33 @@
   };
   const onWheel=e=>{
    if(isBlockedTarget(e.target))return;
-   if(!Number.isFinite(e.deltaY)||e.deltaY===0)return;
+   const dx=Number.isFinite(e.deltaX)?e.deltaX:0,dy=Number.isFinite(e.deltaY)?e.deltaY:0;
+   if(!dx&&!dy)return;
    e.preventDefault();
-   const next=clampZoom(getZoom()*wheelFactor(e.deltaY,e.deltaMode,viewport.clientHeight));
+   /* Natural everywhere: two-finger trackpad swipe pans; shift+wheel pans
+      sideways; wheel and ctrl+wheel (trackpad pinch) zoom at the pointer. */
+   if(!e.ctrlKey&&Math.abs(dx)>Math.abs(dy)){viewport.scrollLeft+=dx;viewport.scrollTop+=dy;return}
+   if(e.shiftKey&&!e.ctrlKey){viewport.scrollLeft+=dy||dx;return}
+   const next=clampZoom(getZoom()*wheelFactor(dy,e.deltaMode,viewport.clientHeight));
    setZoom(next,{clientX:e.clientX,clientY:e.clientY});
+  };
+  const onDblClick=e=>{
+   if(isBlockedTarget(e.target))return;
+   e.preventDefault();
+   const factor=e.altKey?1/1.6:1.6;
+   setZoom(clampZoom(getZoom()*factor),{clientX:e.clientX,clientY:e.clientY});
+  };
+  const onKey=e=>{
+   if(isBlockedTarget(e.target))return;
+   const step=e.shiftKey?240:80;let used=true;
+   if(e.key==="ArrowLeft")viewport.scrollLeft-=step;
+   else if(e.key==="ArrowRight")viewport.scrollLeft+=step;
+   else if(e.key==="ArrowUp")viewport.scrollTop-=step;
+   else if(e.key==="ArrowDown")viewport.scrollTop+=step;
+   else if(e.key==="+"||e.key==="=")setZoom(clampZoom(getZoom()*1.25));
+   else if(e.key==="-"||e.key==="_")setZoom(clampZoom(getZoom()/1.25));
+   else used=false;
+   if(used)e.preventDefault();
   };
   const onDown=e=>{
    if(e.pointerType==="mouse"&&e.button!==0)return;
@@ -86,6 +109,8 @@
     capture(e.pointerId);
    }
    e.preventDefault();
+   const now=Date.now(),dt=Math.max(1,now-lastMoveAt);lastMoveAt=now;
+   velocity={x:(point.x-lastPoint.x)/dt*16,y:(point.y-lastPoint.y)/dt*16};
    viewport.scrollLeft-=point.x-lastPoint.x;
    viewport.scrollTop-=point.y-lastPoint.y;
    lastPoint=point;
@@ -104,8 +129,20 @@
     const [id,point]=pointers.entries().next().value;
     dragId=id;dragOrigin=point;lastPoint=point;pinchLast=null;
    }else{
+    const wasDragged=dragged;
     dragId=null;dragOrigin=null;lastPoint=null;pinchLast=null;dragged=false;
     viewport.classList.remove("is-panning");
+    /* Natural glide: a flick keeps moving and eases out, like a map. */
+    if(wasDragged&&(Math.abs(velocity.x)>2||Math.abs(velocity.y)>2)&&typeof requestAnimationFrame==="function"){
+     if(glideTask!==null)cancelAnimationFrame(glideTask);
+     const glide=()=>{
+      viewport.scrollLeft-=velocity.x;viewport.scrollTop-=velocity.y;
+      velocity={x:velocity.x*.92,y:velocity.y*.92};
+      glideTask=(Math.abs(velocity.x)>.4||Math.abs(velocity.y)>.4)?requestAnimationFrame(glide):null;
+     };
+     glideTask=requestAnimationFrame(glide);
+    }
+    velocity={x:0,y:0};
    }
   };
   const onClickCapture=e=>{
@@ -116,6 +153,9 @@
   };
   const onContext=e=>{if(dragged)e.preventDefault()};
   viewport.addEventListener("wheel",onWheel,{passive:false});
+  viewport.addEventListener("dblclick",onDblClick);
+  viewport.addEventListener("keydown",onKey);
+  try{if(viewport.hasAttribute&&!viewport.hasAttribute("tabindex"))viewport.setAttribute("tabindex","0")}catch{}
   viewport.addEventListener("pointerdown",onDown);
   viewport.addEventListener("pointermove",onMove,{passive:false});
   viewport.addEventListener("pointerup",onEnd);
@@ -125,6 +165,8 @@
   viewport.addEventListener("contextmenu",onContext);
   return {destroy(){
    viewport.removeEventListener("wheel",onWheel);
+   viewport.removeEventListener("dblclick",onDblClick);
+   viewport.removeEventListener("keydown",onKey);
    viewport.removeEventListener("pointerdown",onDown);
    viewport.removeEventListener("pointermove",onMove);
    viewport.removeEventListener("pointerup",onEnd);

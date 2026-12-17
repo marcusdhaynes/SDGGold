@@ -107,7 +107,7 @@ function treeGuide(layout){
  toggle.type="button";toggle.title="Toggle all exact prerequisite links. Default groups final mastery prerequisites into track-readiness collectors.";
  toggle.setAttribute("aria-pressed",String(showAllConnections));
  toggle.addEventListener("click",()=>{showAllConnections=!showAllConnections;renderGraph()});
- const hint=mk("span","tree-scroll-hint","Drag to pan · Scroll/pinch to zoom");
+ const hint=mk("span","tree-scroll-hint","Drag to pan · Scroll or pinch to zoom · Double-click to zoom in");
  panel.replaceChildren(counts,select,toggle,hint);
 }
 function renderGraph(){
@@ -534,8 +534,11 @@ function setZoom(value,anchor){
 }
 function fitTree(){
  const d=positions(),v=$("viewport");
- setZoom(Math.max(.18,Math.min(1.15,Math.min(v.clientWidth/d.width,v.clientHeight/d.height))));
- v.scrollLeft=0;v.scrollTop=0;
+ const z=Math.max(.18,Math.min(1.15,Math.min(v.clientWidth/d.width,v.clientHeight/d.height)));
+ setZoom(z);
+ /* Center the fitted tree in the viewport, like a map fit-bounds. */
+ v.scrollLeft=Math.max(0,(d.width*z-v.clientWidth)/2);
+ v.scrollTop=Math.max(0,(d.height*z-v.clientHeight)/2);
 }
 const SIDEBAR_STATE_KEY="sdggold.sidebar.collapsed.v1";
 function setSidebarCollapsed(collapsed,persist=true){
