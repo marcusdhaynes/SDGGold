@@ -14,15 +14,13 @@ test("tree viewport has no title/subtitle or old decorative header",()=>{
   assert.doesNotMatch(html,/A structured path to build your thinking and learning skills/);
   assert.doesNotMatch(app,/getElementById\("courseSubtitle"\)|\$\("courseSubtitle"\)/);
 });
-test("only tiny fit button survives; separate zoom buttons and percent display are removed",()=>{
+test("zoom buttons, percent display and fit button are present and wired (Marcus, Dec 17 2026: zoom is the biggest fix)",()=>{
   assert.match(html,/class="fitbtn" id="zoomFit"/);
-  assert.doesNotMatch(html,/id="zoomOut"|id="zoomIn"|id="zoomValue"|class="zoomgroup"/);
-  assert.doesNotMatch(app,/\$\("zoomOut"\)|\$\("zoomIn"\)|\$\("zoomValue"\)/);
+  assert.match(html,/id="zoomOut"/);assert.match(html,/id="zoomIn"/);assert.match(html,/id="zoomPct"/);
+  assert.match(app,/\$\("zoomIn"\)\?\.addEventListener/);
   assert.match(app,/\$\("zoomFit"\)\.addEventListener\("click",fitTree\)/);
-  assert.match(css,/\.canvas-view \.zoomtools\{\s*top:7px!important;\s*right:7px!important/);
-  assert.match(css,/width:28px;\s*height:28px;/);
 });
-test("wheel and pinch zoom remain active without visible zoom controls",()=>{
+test("wheel and pinch zoom remain active alongside visible zoom controls",()=>{
   assert.match(app,/window\.SDGTreeGestures\.attach\(\{viewport:\$\("viewport"\),getZoom:\(\)=>zoom,setZoom\}\)/);
   assert.match(app,/function setZoom\(value,anchor\)/);
   assert.match(app,/function fitTree\(\)/);
