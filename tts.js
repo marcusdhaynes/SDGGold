@@ -40,19 +40,35 @@
   return ttsPromise;
  }
  const chunksOf=text=>text.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(x=>x.trim()).filter(Boolean)||[text];
- async function synth(text,onStatus){
-  const key=settings.voice+"|"+settings.speed+"|"+text;
-  if(cache.has(key))return cache.get(key);
+ const inflight=new Map();
+ const idb=new Promise(res=>{try{const r=indexedDB.open("sdggold-voice",1);
+  r.onupgradeneeded=()=>r.result.createObjectStore("audio");
+  r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch{res(null)}});
+ async function idbGet(k){const db=await idb;if(!db)return null;
+  return new Promise(res=>{try{const q=db.transaction("audio").objectStore("audio").get(k);
+   q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch{res(null)}})}
+ async function idbPut(k,blob){const db=await idb;if(!db)return;
+  try{db.transaction("audio","readwrite").objectStore("audio").put(blob,k)}catch{}}
+ function synth(text,onStatus){
+  const key=settings.voice+"|"+text;
+  if(cache.has(key))return Promise.resolve(cache.get(key));
+  if(inflight.has(key))return inflight.get(key);
+  const pr=(async()=>{
+  const stored=await idbGet(key);
+  if(stored){const u=URL.createObjectURL(stored);cache.set(key,u);return u}
   const tts=await loadTTS(onStatus);
   onStatus&&onStatus("Generating…");
   const audio=await tts.generate(text,{voice:settings.voice});
   const blob=audio.toBlob?audio.toBlob():new Blob([audio.audio],{type:"audio/wav"});
   const url=URL.createObjectURL(blob);
-  cache.set(key,url);
+  cache.set(key,url);idbPut(key,blob);
   return url;
+  })();
+  inflight.set(key,pr);pr.finally(()=>inflight.delete(key));
+  return pr;
  }
  const preQueue=[];let preRunning=false;
- function prefetch(text){for(const c of chunksOf(text))preQueue.push(c);pumpPre()}
+ function prefetch(text){const cs=chunksOf(text);preQueue.push(cs[0]);preQueue.push(...cs.slice(1));pumpPre()}
  async function pumpPre(){if(preRunning||!settings.enabled)return;preRunning=true;
   while(preQueue.length&&settings.enabled){const c=preQueue.shift();
    try{await synth(c)}catch{break}}
