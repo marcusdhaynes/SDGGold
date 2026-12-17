@@ -534,7 +534,7 @@ function setZoom(value,anchor){
 }
 function fitTree(){
  const d=positions(),v=$("viewport");
- const z=Math.max(.18,Math.min(1.15,Math.min(v.clientWidth/d.width,v.clientHeight/d.height)));
+ const z=Math.max(.1,Math.min(1.15,Math.min((v.clientWidth-48)/d.width,(v.clientHeight-48)/d.height)));
  setZoom(z);
  /* Center the fitted tree in the viewport, like a map fit-bounds. */
  v.scrollLeft=Math.max(0,(d.width*z-v.clientWidth)/2);

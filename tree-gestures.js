@@ -135,10 +135,11 @@
     /* Natural glide: a flick keeps moving and eases out, like a map. */
     if(wasDragged&&(Math.abs(velocity.x)>2||Math.abs(velocity.y)>2)&&typeof requestAnimationFrame==="function"){
      if(glideTask!==null)cancelAnimationFrame(glideTask);
+     let v={x:velocity.x,y:velocity.y};
      const glide=()=>{
-      viewport.scrollLeft-=velocity.x;viewport.scrollTop-=velocity.y;
-      velocity={x:velocity.x*.92,y:velocity.y*.92};
-      glideTask=(Math.abs(velocity.x)>.4||Math.abs(velocity.y)>.4)?requestAnimationFrame(glide):null;
+      viewport.scrollLeft-=v.x;viewport.scrollTop-=v.y;
+      v={x:v.x*.92,y:v.y*.92};
+      glideTask=(Math.abs(v.x)>.4||Math.abs(v.y)>.4)?requestAnimationFrame(glide):null;
      };
      glideTask=requestAnimationFrame(glide);
     }
