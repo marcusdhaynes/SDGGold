@@ -2,7 +2,8 @@
 // SDGGold: standalone client-only progression tree. No cross-app/network access.
 const $=id=>document.getElementById(id),mk=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!==undefined)e.textContent=String(s);return e};
 const STORE="sdggold.v4.progress",COURSE_STORE="sdggold.v4.course";
-const labels=["Learn","Recall","Practice","Test","Mastery Review"];
+const MAX_LEVEL=10;
+const labels=["Learn","Recall","Practice","Drill","Scenario","Distinguish","Apply","Test","Mixed Drill","Mastery Review"];
 function make(id,tier,lane,title,icon,parents,lesson,example,summary,right,wrong,kind="concept"){
 return {id,tier,lane,title,icon,prerequisites:parents,subject:"Thinking Skills",kind,learn:lesson,example,
 reinforce:{question:"Explain "+title.toLowerCase()+" in your own words.",answer:summary},
@@ -47,17 +48,18 @@ return data;
 }
 function stored(key){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
 let course=(()=>{try{return validate(stored(COURSE_STORE))}catch{return SAMPLE}})();
-let store=stored(STORE),progress=store&&store.title===course.title?store.levels||{}:course===SAMPLE?{observation:5,questions:5,comparison:5,evidence:3,synthesis:2}:{};
+let store=stored(STORE),progress=store&&store.title===course.title?store.levels||{}:course===SAMPLE?{observation:10,questions:10,comparison:10,evidence:6,synthesis:4}:{};
 let saved=stored("sdggold.saved.v4")||[],recent=stored("sdggold.recent.v4")||[],zoom=1,section="all",current=null,revealed=false;
-const emptyStudy=()=>({seen:{},provisional:{},retest:{},review:{},mocks:[],checkpoints:0,updated:0});
+const emptyStudy=()=>({seen:{},provisional:{},retest:{},review:{},mocks:[],checkpoints:0,updated:0,tenStage:true});
 let study=store&&store.title===course.title&&store.study?{...emptyStudy(),...store.study}:emptyStudy();
+if(store&&store.title===course.title&&!study.tenStage){for(const k in progress)progress[k]=Math.min(10,(Number(progress[k])||0)*2);study.tenStage=true}
 const E=()=>window.SDGStudyEngine;
 function save(){study.updated=Date.now();try{localStorage.setItem(STORE,JSON.stringify({title:course.title,levels:progress,study}));localStorage.setItem("sdggold.saved.v4",JSON.stringify(saved));localStorage.setItem("sdggold.recent.v4",JSON.stringify(recent))}catch(e){console.warn("Local storage unavailable",e)}if(window.SDGGoldProgressSync)window.SDGGoldProgressSync.queue()}
-function level(id){return Math.max(0,Math.min(5,Number(progress[id])||0))}
+function level(id){return Math.max(0,Math.min(MAX_LEVEL,Number(progress[id])||0))}
 function get(id){return course.nodes.find(n=>n.id===id)}
-function unlocked(n){return n.prerequisites.every(id=>level(id)===5)}
-function state(n){return level(n.id)===5?"mastered":level(n.id)>0?"started":unlocked(n)?"available":"locked"}
-function focus(){return course.nodes.filter(n=>unlocked(n)&&level(n.id)<5).sort((a,b)=>a.tier-b.tier||level(b.id)-level(a.id)) /* ground-up: lowest tier first, foundations before advanced roots */[0]}
+function unlocked(n){return n.prerequisites.every(id=>level(id)===MAX_LEVEL)}
+function state(n){return level(n.id)===MAX_LEVEL?"mastered":level(n.id)>0?"started":unlocked(n)?"available":"locked"}
+function focus(){return course.nodes.filter(n=>unlocked(n)&&level(n.id)<MAX_LEVEL).sort((a,b)=>a.tier-b.tier||level(b.id)-level(a.id)) /* ground-up: lowest tier first, foundations before advanced roots */[0]}
 function filters(){
 const subject=$("subject"),prev=subject.value;
 subject.replaceChildren(new Option("▤ All Subjects","all"));
@@ -143,15 +145,15 @@ function renderGraph(){
    const a=pos.get(parentId),b=pos.get(node.id);
    if(!a||!b)continue;
    const isFinal=milestoneId===node.id&&collectors.length>0;
-   const classes=(isFinal?"mastery-link ":"")+(level(parentId)===5?"complete":unlocked(node)?"ready":"");
+   const classes=(isFinal?"mastery-link ":"")+(level(parentId)===MAX_LEVEL?"complete":unlocked(node)?"ready":"");
    drawWire(a,b,classes,parentId,node.id);
   }
  }
  for(const collector of collectors){
   const end=pos.get(milestoneId);
-  const ready=collector.required.every(id=>level(id)===5);
+  const ready=collector.required.every(id=>level(id)===MAX_LEVEL);
   drawWire({x:collector.x-8,y:collector.y-14},end,"collector-link "+(ready?"complete":"ready"),"collector:"+collector.id,milestoneId);
-  const mastered=collector.required.filter(id=>level(id)===5).length;
+  const mastered=collector.required.filter(id=>level(id)===MAX_LEVEL).length;
   const gate=mk("button","track-collector"+(ready?" ready":""));
   gate.type="button";gate.style.left=collector.x+"px";gate.style.top=collector.y+"px";
   gate.style.setProperty("--track-accent",collector.color);gate.dataset.track=collector.id;
@@ -160,7 +162,7 @@ function renderGraph(){
   gate.addEventListener("click",()=>modal(collector.title+" · Track Readiness",body=>{
    body.append(mk("p",null,"This is a visual summary, not an extra lesson. The final mastery milestone still requires every original prerequisite. Complete these "+collector.required.length+" concepts:"));
    for(const id of collector.required){
-    const n=get(id);if(n)body.append(btn((level(id)===5?"✓ ":"○ ")+n.title+" · "+level(id)+"/5",()=>{closeModal();open(id)},true));
+    const n=get(id);if(n)body.append(btn((level(id)===MAX_LEVEL?"✓ ":"○ ")+n.title+" · "+level(id)+"/"+MAX_LEVEL,()=>{closeModal();open(id)},true));
    }
   }));
   root.append(gate);
@@ -183,12 +185,12 @@ function renderGraph(){
   if(!p)continue;
   b.type="button";b.style.left=p.x+"px";b.style.top=p.y+"px";b.dataset.node=n.id;
   const band=bands.find(x=>x.id===p.group);b.style.setProperty("--track-accent",band?.color||"#caa760");
-  b.title=n.title+" · "+(st==="locked"?"Locked: finish all immediate prerequisites":v+" of 5 mastery checkpoints");
+  b.title=n.title+" · "+(st==="locked"?"Locked: finish all immediate prerequisites":v+" of "+MAX_LEVEL+" mastery checkpoints");
   b.setAttribute("aria-label",b.title);
   b.append(mk("span","node-icon",n.icon||"◈"));
   const core=mk("span","node-core");core.append(mk("span","node-name",n.title));
-  const dots=mk("span","node-dots");for(let i=0;i<5;i++)dots.append(mk("span","node-dot"+(i<v?" filled":"")));
-  core.append(dots);b.append(core,mk("span","node-corner",st==="mastered"?"✓":st==="locked"?"🔒":v?v+"/5":""));
+  const dots=mk("span","node-dots");for(let i=0;i<MAX_LEVEL;i++)dots.append(mk("span","node-dot"+(i<v?" filled":"")));
+  core.append(dots);b.append(core,mk("span","node-corner",st==="mastered"?"✓":st==="locked"?"🔒":v?v+"/"+MAX_LEVEL:""));
   if(st==="mastered")b.append(mk("span","laurel","❧"));
   b.addEventListener("mouseenter",()=>focusLinks(n.id));b.addEventListener("mouseleave",()=>focusLinks(null));
   b.addEventListener("focus",()=>focusLinks(n.id));b.addEventListener("blur",()=>focusLinks(null));
@@ -203,9 +205,9 @@ const c={mastered:0,started:0,available:0,locked:0};course.nodes.forEach(n=>c[st
 for(const k in c)$("count-"+k).textContent=({mastered:"Mastered",started:"In Progress",available:"Available",locked:"Locked"})[k]+" ("+c[k]+")";
 const total=course.nodes.length,pct=Math.round(100*c.mastered/total);
 $("progressDetail").textContent=c.mastered+" / "+total+" concepts";$("overallPct").textContent=pct+"%";$("overallBar").style.width=pct+"%";
-const f=focus();$("focusDetail").textContent=f?f.title+" · "+level(f.id)+" / 5 mastery":"All concepts mastered";
+const f=focus();$("focusDetail").textContent=f?f.title+" · "+level(f.id)+" / "+MAX_LEVEL+" mastery":"All concepts mastered";
 const next=course.nodes.filter(n=>state(n)==="locked").sort((a,b)=>a.tier-b.tier)[0];
-$("milestoneDetail").textContent=next?"Unlock "+next.title+" ("+next.prerequisites.filter(id=>level(id)<5).length+" concepts)":"Continue toward mastery";
+$("milestoneDetail").textContent=next?"Unlock "+next.title+" ("+next.prerequisites.filter(id=>level(id)<MAX_LEVEL).length+" concepts)":"Continue toward mastery";
 
 }
 function open(id){const n=get(id);if(!n)return;current=n;revealed=false;recent=[id,...recent.filter(x=>x!==id)].slice(0,30);save();renderPanel();$("panelLayer").classList.add("open");$("panelLayer").setAttribute("aria-hidden","false");$("closePanel").focus()}
@@ -213,13 +215,13 @@ function closePanel(){$("panelLayer").classList.remove("open");$("panelLayer").s
 function btn(text,action,alt=false){const b=mk("button","action"+(alt?" alt":""),text);b.addEventListener("click",action);return b}
 function advance(n,step){if(level(n.id)!==step)return;if(!unlocked(n)&&level(n.id)===0)return;
  progress[n.id]=step+1;study.checkpoints++;
- if(step===4){study.provisional[n.id]=true;
+ if(step===MAX_LEVEL-1){study.provisional[n.id]=true;
   study.retest[n.id]={dueCheckpoints:study.checkpoints+3,dueTime:Date.now()+30*60000};}
  save();revealed=false;refresh();renderPanel()}
 function markSeen(n,q){study.seen[E().questionKey(n.id,q)]=Date.now()}
 function retestDue(n){const r=study.retest[n.id];return !!r&&(study.checkpoints>=r.dueCheckpoints||Date.now()>=r.dueTime)}
-function reviewDue(n){const r=study.review[n.id];return !!r&&Date.now()>=r.due&&level(n.id)===5&&!study.provisional[n.id]}
-function decay(n){progress[n.id]=3;delete study.provisional[n.id];delete study.retest[n.id];
+function reviewDue(n){const r=study.review[n.id];return !!r&&Date.now()>=r.due&&level(n.id)===MAX_LEVEL&&!study.provisional[n.id]}
+function decay(n){progress[n.id]=6;delete study.provisional[n.id];delete study.retest[n.id];
  study.review[n.id]=E().nextReview(study.review[n.id],false,Date.now());save();refresh()}
 function quiz(n,source,step,body,exclude){
 const pick=E().pickQuestion(n,study.seen,exclude||[],source);
@@ -233,30 +235,30 @@ const good=i===q.correct;
 feedback.replaceChildren(mk("div","notice"+(good?" good":""),(good?"✓ Correct! ":"Not quite. ")+(q.explanation||"")));
 if(!good){const rem=mk("div","lesson-box");rem.append(mk("h3",null,"Review this part again"),mk("p",null,n.learn));
  if(n.example)rem.append(mk("p",null,n.example));feedback.append(rem);}
-feedback.append(btn(good?(step===4?"Fill Gold · Provisional ✦":"Continue →"):"Retry with a different question",
+feedback.append(btn(good?(step===MAX_LEVEL-1?"Fill Gold · Provisional ✦":"Continue →"):"Retry with a different question",
  ()=>{if(good)advance(n,step);else{body.replaceChildren();quiz(n,source,step,body,[E().questionKey(n.id,q)])}},!good));
 });box.append(b)});body.append(box,feedback);
 }
 function renderPanel(){
 if(!current)return;const n=current,v=level(n.id),body=$("panelBody");body.replaceChildren();
 $("panelTitle").textContent=n.title;$("panelTag").textContent="STAGE "+(n.tier+1)+" · "+(unlocked(n)?"UNLOCKED":"LOCKED");
-$("panelDots").replaceChildren(...Array.from({length:5},(_,i)=>mk("span",i<v?"done":"")));
+$("panelDots").replaceChildren(...Array.from({length:MAX_LEVEL},(_,i)=>mk("span",i<v?"done":"")));
 body.append(btn(saved.includes(n.id)?"★ Saved":"☆ Save Concept",()=>{saved=saved.includes(n.id)?saved.filter(x=>x!==n.id):[...saved,n.id];save();renderPanel();renderGraph()},true));
 if(!unlocked(n)&&v===0){
 body.append(mk("div","notice","🔒 This path is locked. Finish EVERY required predecessor before continuing. Recommended prerequisites never lock a concept."));
 const box=mk("div","lesson-box");box.append(mk("h3",null,"Required concepts"));
-n.prerequisites.filter(id=>level(id)<5).forEach(id=>box.append(btn(get(id).title+" · "+level(id)+"/5",()=>open(id),true)));body.append(box);return;
+n.prerequisites.filter(id=>level(id)<MAX_LEVEL).forEach(id=>box.append(btn(get(id).title+" · "+level(id)+"/"+MAX_LEVEL,()=>open(id),true)));body.append(box);return;
 }
-if(v===5){
+if(v===MAX_LEVEL){
 const box=mk("div","lesson-box");
 if(study.provisional[n.id]){
  box.append(mk("h3",null,"✦ Provisional Gold"),mk("p",null,retestDue(n)?
-  "Your delayed mixed retest is due. Answer one unseen question, mixed with other concepts, to make this mastery permanent. Failing returns this concept to Practice.":
-  "All five checkpoints are complete. Gold becomes permanent after a delayed mixed retest (after 3 more checkpoints or 30 minutes). Downstream concepts are unlocked meanwhile."));
+  "Your delayed mixed retest is due. Answer one unseen question, mixed with other concepts, to make this mastery permanent. Failing returns this concept to Apply (6/10).":
+  "All ten checkpoints are complete. Gold becomes permanent after a delayed mixed retest (after 3 more checkpoints or 30 minutes). Downstream concepts are unlocked meanwhile."));
  body.append(box);
  if(retestDue(n))body.append(btn("Take delayed retest →",()=>mixedSession([n],"retest")));
 }else{
- box.append(mk("h3",null,"✦ Complete Mastery"),mk("p",null,"Permanent gold. Spaced review keeps it honest: a failed review returns this concept to Practice. Downstream concepts already started are never re-locked; unstarted ones wait until this is gold again."),mk("p",null,n.learn));
+ box.append(mk("h3",null,"✦ Complete Mastery"),mk("p",null,"Permanent gold. Spaced review keeps it honest: a failed review returns this concept to Apply (6/10). Downstream concepts already started are never re-locked; unstarted ones wait until this is gold again."),mk("p",null,n.learn));
  const r=study.review[n.id];
  if(r)box.append(mk("small",null,reviewDue(n)?"Spaced review is due now.":"Next spaced review: "+new Date(r.due).toLocaleDateString()));
  body.append(box);
@@ -267,7 +269,7 @@ body.append(btn("Reset this path",()=>resetPath(n.id),true));return;
 }
 if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN — FOUNDATIONS"),mk("p",null,n.learn));if(n.example)box.append(mk("h3",null,"Everyday example"),mk("p",null,n.example));
  const rec=(n.recommended_prerequisites||[]).map(id=>get(id)).filter(Boolean);
- if(rec.length)box.append(mk("small",null,"Recommended before this (not required): "+rec.map(x=>x.title+" "+level(x.id)+"/5").join(", ")));
+ if(rec.length)box.append(mk("small",null,"Recommended before this (not required): "+rec.map(x=>x.title+" "+level(x.id)+"/"+MAX_LEVEL).join(", ")));
  body.append(box);
  const check=E().learnCheck(n,course.nodes);
  if(check){const fb=mk("div");box.append(mk("h3",null,"Check your understanding"),mk("p",null,check.question));
@@ -280,19 +282,19 @@ if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN 
    box.append(b)});body.append(fb);}
  else body.append(btn("Continue to Recall →",()=>advance(n,0)));
  return}
-if(v===1){
+if([1,3,5,8].includes(v)){
 /* Dynamic Recall: fresh multiple-choice / matching / true-false each
    attempt. No typed exact text required. */
 const seed=(window.__recallSeed=(window.__recallSeed||0)+1)+n.id.length;
 const dyn=E().dynamicRecall(n,course.nodes,seed);
-const box=mk("div","lesson-box");box.append(mk("h3",null,"02 · RECALL — "+(dyn?dyn.type.replace("-"," ").toUpperCase():"CHECK")));
+const box=mk("div","lesson-box");box.append(mk("h3",null,String(v+1).padStart(2,"0")+" · "+labels[v].toUpperCase()+" — "+(dyn?dyn.type.replace("-"," ").toUpperCase():"CHECK")));
 const fb=mk("div");
 const wrong=()=>{fb.replaceChildren(mk("div","notice","Not yet. "+(dyn?dyn.explanation:"")));
  fb.append(btn("Try a new question →",()=>renderPanel()),btn("Reread the lesson",()=>{progress[n.id]=0;save();refresh();renderPanel()},true))};
 const right=()=>{fb.replaceChildren(mk("div","notice good","✓ Recalled."));
- fb.append(btn("Continue to Practice →",()=>advance(n,1)))};
+ fb.append(btn("Continue to "+labels[v+1]+" →",()=>advance(n,v)))};
 if(!dyn){box.append(mk("p",null,n.reinforce.answer));body.append(box);
- body.append(btn("Continue to Practice →",()=>advance(n,1)));return}
+ body.append(btn("Continue to "+labels[v+1]+" →",()=>advance(n,v)));return}
 box.append(mk("p",null,dyn.question));
 if(dyn.statement)box.append(mk("p",null,"“"+dyn.statement+"”"));
 body.append(box,fb);
@@ -325,7 +327,7 @@ if(dyn.type==="matching"){
 }
 return;
 }
-quiz(n,v===2?"practice":v===3?"test":"review",v,body);
+quiz(n,v===2?"practice":v===7?"test":v===9?"review":"pool",v,body);
 }
 function resetPath(id){
 const set=new Set([id]);let changed=true;while(changed){changed=false;for(const n of course.nodes)if(!set.has(n.id)&&n.prerequisites.some(p=>set.has(p))){set.add(n.id);changed=true}}
@@ -357,7 +359,7 @@ function mixedSession(nodes,kind){
      save();refresh();
      fb.replaceChildren(mk("div","notice"+(good?" good":""),
       (good?"✓ Correct. ":"Not quite. ")+(q.explanation||"")+
-      (good?"":kind==="retest"?" This concept returns to Practice (3/5).":" This concept decays to Practice (3/5); started downstream concepts stay open.")));
+      (good?"":kind==="retest"?" This concept returns to Apply (6/10).":" This concept decays to Apply (6/10); started downstream concepts stay open.")));
      fb.append(btn(index+1>=queue.length?"Finish":"Next →",()=>{index++;render()}));
     });body.append(b)});
    body.append(fb);
@@ -366,7 +368,7 @@ function mixedSession(nodes,kind){
 }
 function isSynthesisNode(n){return /synthesis/i.test(n.id)||/synthesis/i.test(n.title||"")}
 function dueNodes(){return{
- retest:course.nodes.filter(n=>level(n.id)===5&&study.provisional[n.id]&&retestDue(n)),
+ retest:course.nodes.filter(n=>level(n.id)===MAX_LEVEL&&study.provisional[n.id]&&retestDue(n)),
  review:course.nodes.filter(n=>reviewDue(n))}}
 function examDomains(blueprint){
  if(blueprint.domains&&blueprint.domains.length)return blueprint.domains;
@@ -425,7 +427,7 @@ function runExam(kind,scope){
    for(const row of score.breakdown)body.append(mk("p",null,row.title+": "+row.correct+"/"+row.total+" · "+row.pct+"%"+(row.pct<80?" — weak area":"")));
    const missed=built.questions.map((q,i)=>[q,i]).filter(([q,i])=>answers[i]!==q.correct);
    if(missed.length){body.append(mk("h3",null,"Missed questions — study these concepts"));
-    for(const [q] of missed){const n=get(q.node_id);if(n)body.append(btn(n.title+" · "+level(n.id)+"/5",()=>{closeModal();open(n.id)},true))}}
+    for(const [q] of missed){const n=get(q.node_id);if(n)body.append(btn(n.title+" · "+level(n.id)+"/"+MAX_LEVEL,()=>{closeModal();open(n.id)},true))}}
    body.append(btn("Back to exams",examsHub,true));
    body.append(btn("Back to tree",closeModal));
   };
@@ -483,10 +485,10 @@ function importCourse(){
 }
 function options(){
 modal("Tree Options",body=>{
-body.append(mk("p",null,"Gold requires five verified checkpoints plus a delayed mixed retest. Genuine prerequisites lock descendants; recommended prerequisites only suggest an order and never lock."));
+body.append(mk("p",null,"Gold requires ten verified checkpoints plus a delayed mixed retest. Genuine prerequisites lock descendants; recommended prerequisites only suggest an order and never lock."));
 body.append(btn("Settings · Templates & Examples",()=>{closeModal();window.SDGReferenceSettings?.open()}),btn("Import / Update Course",importCourse),btn("Export Course",exportCourse,true),btn("Fit to Screen",()=>{closeModal();fitTree()},true));
 body.append(btn("Reset All Progress",()=>{if(confirm("Clear all progress?")){progress={};study=emptyStudy();save();refresh();closeModal()}},true));
-body.append(btn("Restore Sample Course",()=>{if(confirm("Restore sample course and demo progress?")){course=SAMPLE;progress={observation:5,questions:5,comparison:5,evidence:3,synthesis:2};study=emptyStudy();saved=[];recent=[];localStorage.removeItem(COURSE_STORE);save();refresh();closeModal();fitTree()}},true));
+body.append(btn("Restore Sample Course",()=>{if(confirm("Restore sample course and demo progress?")){course=SAMPLE;progress={observation:10,questions:10,comparison:10,evidence:6,synthesis:4};study=emptyStudy();saved=[];recent=[];localStorage.removeItem(COURSE_STORE);save();refresh();closeModal();fitTree()}},true));
 body.append(mk("p",null,"Sample gold progress is demonstration data. Course import runs through Import Studio with Somniel sign-in and versioned Supabase course storage. Progress syncs to your Somniel account when signed in and always works offline in this browser."));
 });
 }
@@ -502,9 +504,9 @@ if(view==="review"){const due=dueNodes();
  if(due.retest.length||due.review.length){mixedSession([...due.retest,...due.review],due.retest.length?"retest":"review");return}
  modal("Review",b=>{b.append(mk("p",null,"No retests or spaced reviews are due right now. Provisional gold becomes permanent after its delayed mixed retest; permanent gold returns for spaced review on an expanding schedule."));
   const list=course.nodes.filter(n=>level(n.id)>0);
-  list.forEach(n=>b.append(btn(n.title+" · "+level(n.id)+"/5"+(study.provisional[n.id]?" · provisional":""),()=>{closeModal();open(n.id)},true)))});return}
-if(view==="insights")modal("Insights",b=>{const mastered=course.nodes.filter(n=>level(n.id)===5).length;
- const permanent=course.nodes.filter(n=>level(n.id)===5&&!study.provisional[n.id]).length;
+  list.forEach(n=>b.append(btn(n.title+" · "+level(n.id)+"/"+MAX_LEVEL+(study.provisional[n.id]?" · provisional":""),()=>{closeModal();open(n.id)},true)))});return}
+if(view==="insights")modal("Insights",b=>{const mastered=course.nodes.filter(n=>level(n.id)===MAX_LEVEL).length;
+ const permanent=course.nodes.filter(n=>level(n.id)===MAX_LEVEL&&!study.provisional[n.id]).length;
  const due=dueNodes(),ready=E().readiness(study.mocks);
  b.append(mk("p",null,mastered+" of "+course.nodes.length+" concepts gold ("+permanent+" permanent). Every node follows Learn → Recall → Practice → Test → Mastery Review, then a delayed mixed retest."),
   mk("p",null,"Due now: "+due.retest.length+" retest(s), "+due.review.length+" spaced review(s)."),
@@ -589,7 +591,7 @@ function sanitizeProgress(){
   const previous=JSON.stringify(progress);
   for(const n of [...course.nodes].sort((a,b)=>a.tier-b.tier)){
     // Started concepts are never re-locked by a decayed prerequisite.
-    if(level(n.id)===0&&n.prerequisites.some(id=>level(id)!==5))delete progress[n.id];
+    if(level(n.id)===0&&n.prerequisites.some(id=>level(id)!==MAX_LEVEL))delete progress[n.id];
   }
   if(previous!==JSON.stringify(progress))save();
 }

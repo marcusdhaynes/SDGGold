@@ -14,12 +14,12 @@ test("reference course is a complete converging prerequisite graph",()=>{
  assert.deepEqual(ends.map(n=>n.id),["mastery"]);
 });
 test("locked nodes cannot unlock without every immediate prerequisite",()=>{
- api.setProgress({observation:5,questions:5,comparison:5,evidence:5,logic:0});
+ api.setProgress({observation:10,questions:10,comparison:10,evidence:10,logic:0});
  assert.equal(api.unlocked(api.SAMPLE.nodes.find(n=>n.id==="argument")),false);
  assert.equal(api.unlocked(api.SAMPLE.nodes.find(n=>n.id==="evidence")),true);
 });
 test("all branches must converge before the final mastery node unlocks",()=>{
- const complete=Object.fromEntries(api.SAMPLE.nodes.map(n=>[n.id,5]));
+ const complete=Object.fromEntries(api.SAMPLE.nodes.map(n=>[n.id,10]));
  api.setProgress({...complete,application:0});
  assert.equal(api.unlocked(api.SAMPLE.nodes.find(n=>n.id==="mastery")),false);
  api.setProgress(complete);
