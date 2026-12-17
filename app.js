@@ -506,6 +506,7 @@ function options(){
 modal("Tree Options",body=>{
 body.append(mk("p",null,"Gold requires ten verified checkpoints plus a delayed mixed retest. Genuine prerequisites lock descendants; recommended prerequisites only suggest an order and never lock."));
 body.append(btn("Settings · Templates & Examples",()=>{closeModal();window.SDGReferenceSettings?.open()}),btn("Import / Update Course",importCourse),btn("Export Course",exportCourse,true),btn("Fit to Screen",()=>{closeModal();fitTree()},true));
+if(window.SDGVoice)window.SDGVoice.settingsUI(body);
 body.append(btn("Reset All Progress",()=>{if(confirm("Clear all progress?")){progress={};study=emptyStudy();save();refresh();closeModal()}},true));
 body.append(btn("Restore Sample Course",()=>{if(confirm("Restore sample course and demo progress?")){course=SAMPLE;progress={observation:10,questions:10,comparison:10,evidence:6,synthesis:4};study=emptyStudy();saved=[];recent=[];localStorage.removeItem(COURSE_STORE);save();refresh();closeModal();fitTree()}},true));
 body.append(mk("p",null,"Sample gold progress is demonstration data. Course import runs through Import Studio with Somniel sign-in and versioned Supabase course storage. Progress syncs to your Somniel account when signed in and always works offline in this browser."));
