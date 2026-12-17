@@ -233,20 +233,22 @@ let submitted=false;
 const order=q.choices.map((_,i)=>i);
 for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
 order.forEach(i=>{const option=q.choices[i];const b=mk("button","option-answer",option);b.addEventListener("click",()=>{
-if(submitted)return;submitted=true;b.classList.add("chosen");markSeen(n,q);save();
-const good=i===q.correct;
-feedback.replaceChildren(mk("div","notice"+(good?" good":""),(good?"✓ Correct! ":"Not quite. ")+(q.explanation||"")));
-if(!good){const rem=mk("div","lesson-box");rem.append(mk("h3",null,"Review this part again"),mk("p",null,n.learn));
- if(n.example)rem.append(mk("p",null,n.example));feedback.append(rem);}
-feedback.append(btn(good?(step===MAX_LEVEL-1?"Fill Gold · Provisional ✦":"Continue →"):"Retry with a different question",
- ()=>{if(good)advance(n,step);else{body.replaceChildren();quiz(n,source,step,body,[E().questionKey(n.id,q)])}},!good));
+if(submitted)return;const good=i===q.correct;
+if(!good){b.disabled=true;b.classList.add("wrong");markSeen(n,q);save();
+ feedback.replaceChildren(mk("div","notice bad","✗ Wrong. "+(q.explanation||"")+" Tap another answer, or retry a new question."),
+  btn("Retry with a different question",()=>{body.replaceChildren();quiz(n,source,step,body,[E().questionKey(n.id,q)])},true));
+ const rem=mk("div","lesson-box");rem.append(mk("h3",null,"Review this part again"),mk("p",null,n.learn));
+ if(n.example)rem.append(mk("p",null,n.example));feedback.append(rem);return}
+submitted=true;b.classList.add("chosen");markSeen(n,q);save();
+feedback.replaceChildren(mk("div","notice good","✓ Correct! "+(q.explanation||"")));
+feedback.append(btn(step===MAX_LEVEL-1?"Fill Gold · Provisional ✦":"Continue →",()=>advance(n,step)));
 });box.append(b)});body.append(box,feedback);
 }
 function renderPanel(){
 if(!current)return;const n=current,v=level(n.id),body=$("panelBody");body.replaceChildren();
 $("panelTitle").textContent=n.title;$("panelTag").textContent="STAGE "+(n.tier+1)+" · "+(unlocked(n)?"UNLOCKED":"LOCKED");
 $("panelDots").replaceChildren(...Array.from({length:MAX_LEVEL},(_,i)=>mk("span",i<v?"done":"")));
-body.append(btn(saved.includes(n.id)?"★ Saved":"☆ Save Concept",()=>{saved=saved.includes(n.id)?saved.filter(x=>x!==n.id):[...saved,n.id];save();renderPanel();renderGraph()},true));
+if(unlocked(n)||v>0)body.append(btn(saved.includes(n.id)?"★ Saved":"☆ Save Concept",()=>{saved=saved.includes(n.id)?saved.filter(x=>x!==n.id):[...saved,n.id];save();renderPanel();renderGraph()},true));
 if(!unlocked(n)&&v===0){
 body.append(mk("div","notice","🔒 This path is locked. Finish EVERY required predecessor before continuing. Recommended prerequisites never lock a concept."));
 const box=mk("div","lesson-box");box.append(mk("h3",null,"Required concepts"));
@@ -277,11 +279,12 @@ if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN 
  const check=E().learnCheck(n,course.nodes);
  if(check){const fb=mk("div");box.append(mk("h3",null,"Check your understanding"),mk("p",null,check.question));
   let done=false;check.choices.forEach((option,i)=>{const b=mk("button","option-answer",option);
-   b.addEventListener("click",()=>{if(done)return;done=true;b.classList.add("chosen");
-    const good=i===check.correct;
-    fb.replaceChildren(mk("div","notice"+(good?" good":""),good?"✓ Correct.":"Not quite — reread the lesson above, then try the check again."));
-    if(good)fb.append(btn("Continue to Recall →",()=>advance(n,0)));
-    else fb.append(btn("Try the check again",()=>renderPanel(),true));});
+   b.addEventListener("click",()=>{if(done)return;const good=i===check.correct;
+    if(!good){b.disabled=true;b.classList.add("wrong");
+     fb.replaceChildren(mk("div","notice bad","✗ Wrong — reread the lesson above, then tap another answer."));return}
+    done=true;b.classList.add("chosen");
+    fb.replaceChildren(mk("div","notice good","✓ Correct."));
+    fb.append(btn("Continue to Recall →",()=>advance(n,0)));});
    box.append(b)});body.append(fb);}
  else body.append(btn("Continue to Recall →",()=>advance(n,0)));
  return}
@@ -296,8 +299,8 @@ for(let tries=0;dyn&&study.dynSeen.includes(dyn.signature)&&tries<24;tries++){
 if(dyn){study.dynSeen=[dyn.signature,...study.dynSeen].slice(0,400);save()}
 const box=mk("div","lesson-box");box.append(mk("h3",null,String(v+1).padStart(2,"0")+" · "+labels[v].toUpperCase()+" — "+(dyn?dyn.type.replace("-"," ").toUpperCase():"CHECK")));
 const fb=mk("div");
-const wrong=()=>{fb.replaceChildren(mk("div","notice","Not yet. "+(dyn?dyn.explanation:"")));
- fb.append(btn("Try a new question →",()=>renderPanel()),btn("Reread the lesson",()=>{progress[n.id]=0;save();refresh();renderPanel()},true))};
+const wrong=()=>{fb.replaceChildren(mk("div","notice bad","✗ Wrong. "+(dyn?dyn.explanation:"")));
+ fb.append(btn("Try a new question →",()=>renderPanel()),btn("Reread the lesson",()=>showLesson(n),true))};
 const right=()=>{fb.replaceChildren(mk("div","notice good","✓ Recalled."));
  fb.append(btn("Continue to "+labels[v+1]+" →",()=>advance(n,v)))};
 if(!dyn){box.append(mk("p",null,n.reinforce.answer));body.append(box);
@@ -340,14 +343,16 @@ if(dyn.type==="ordering"){
 }else{
  let done=false;
  dyn.choices.forEach((option,i)=>{const b=mk("button","option-answer",option);
-  b.addEventListener("click",()=>{if(done)return;done=true;b.classList.add("chosen");
-   if(i===dyn.correct)right();else wrong()});
+  b.addEventListener("click",()=>{if(done)return;
+   if(i===dyn.correct){done=true;b.classList.add("chosen");right()}
+   else{b.disabled=true;b.classList.add("wrong");wrong()}});
   box.append(b)});
 }
 return;
 }
 quiz(n,v===2?"practice":v===7?"test":v===9?"review":"pool",v,body);
 }
+function showLesson(n){modal(n.title+" — Lesson",b=>{b.append(mk("p",null,n.learn));if(n.example)b.append(mk("h3",null,"Everyday example"),mk("p",null,n.example));b.append(btn("Back to checkpoint",closeModal))})}
 function resetPath(id){
 const set=new Set([id]);let changed=true;while(changed){changed=false;for(const n of course.nodes)if(!set.has(n.id)&&n.prerequisites.some(p=>set.has(p))){set.add(n.id);changed=true}}
 if(!confirm("Reset "+set.size+" concept(s), including all downstream dependents?"))return;
@@ -554,6 +559,9 @@ function setZoom(value,anchor){
  v.scrollLeft=target.left;v.scrollTop=target.top;
  
 }
+function startView(){const vp=$("viewport");if(!vp||!layout.width)return;
+ const z=Math.min(0.6,Math.max(0.3,vp.clientWidth/1600));setZoom(z,0,0);
+ vp.scrollLeft=0;vp.scrollTop=Math.max(0,(layout.height*z-vp.clientHeight)/2)}
 function fitTree(){
  const d=positions(),v=$("viewport"),pad=16;
  const z=Math.max(.01,Math.min(1.15,Math.min((v.clientWidth-pad*2)/d.width,(v.clientHeight-pad*2)/d.height)));
@@ -651,7 +659,7 @@ window.SDGGoldAcceptCourse=async function(candidate){
   recent=recent.filter(id=>next.nodes.some(n=>n.id===id));
   sanitizeProgress();save();
   section="all";$("search").value="";
-  refresh();requestAnimationFrame(fitTree);
+  refresh();requestAnimationFrame(startView);
 };
 async function restoreLargeCourse(){
   try{
@@ -664,10 +672,10 @@ async function restoreLargeCourse(){
     const cached=stored(STORE);
     progress=cached?.title===candidate.title?cached.levels||{}:{};
     if(cached?.title===candidate.title&&cached.study)study={...emptyStudy(),...cached.study};
-    sanitizeProgress();refresh();requestAnimationFrame(fitTree);
+    sanitizeProgress();refresh();requestAnimationFrame(startView);
   }catch(e){console.warn("IndexedDB course restoration unavailable",e)}
 }
-validate(SAMPLE);sanitizeProgress();refresh();requestAnimationFrame(fitTree);
+validate(SAMPLE);sanitizeProgress();refresh();requestAnimationFrame(startView);
 void restoreLargeCourse();
 if(new URLSearchParams(location.search).has("course"))requestAnimationFrame(()=>nav("studio"));
 if("serviceWorker" in navigator&&location.protocol==="https:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(e=>console.warn("Offline installation unavailable",e)))}
