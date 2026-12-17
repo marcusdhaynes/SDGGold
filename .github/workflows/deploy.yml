@@ -73,6 +73,23 @@ jobs:
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           sed -i "s/SOMNIEL_SHELL_BUILD/$GITHUB_SHA/" sw.js
           node --check sw.js
+      - name: Generate the silent-update manifest (version + per-file SHA-256)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, glob, os
+          files={}
+          for pat in ("*.html","*.css","*.js","*.json","*.jsonl","*.md"):
+              for f in sorted(glob.glob(pat)):
+                  if f=="update-manifest.json": continue
+                  files[f]=hashlib.sha256(open(f,'rb').read()).hexdigest()
+          for f in ("icon.svg","manifest.webmanifest"):
+              if os.path.exists(f):
+                  files[f]=hashlib.sha256(open(f,'rb').read()).hexdigest()
+          with open("update-manifest.json","w") as fh:
+              json.dump({"version": os.environ["GITHUB_SHA"], "files": files}, fh, indent=1)
+          print("manifest version", os.environ["GITHUB_SHA"], "files", len(files))
+          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         id: pages-upload
