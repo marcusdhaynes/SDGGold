@@ -106,7 +106,7 @@ function layout(course){
    color:g.shared?"#b69a61":COLORS[(index-(ordered[0]?.shared?1:0))%COLORS.length],
    count:members.length,shared:!!g.shared};
  });
- const width=Math.max(1200,x+60);
+ const width=Math.max(1200,x+NODE_W+60);
  const finalHeight=height+2*shiftY;
  return {pos,bands,collectors:[],width,height:finalHeight,tiers,groupOf,nodes:pos.size,nodeWidth:NODE_W,nodeHeight:NODE_H};
 }
