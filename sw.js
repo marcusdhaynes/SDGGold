@@ -1,7 +1,7 @@
 // A versioned public offline shell. Never cache another app's paths or workspace data.
 const scope = new URL(self.registration.scope);
 const prefix = "sdggold-web-v9:" + encodeURIComponent(scope.href) + ':';
-const current = prefix + 'SOMNIEL_SHELL_BUILD';
+const current = prefix + 'SOMNIEL_SHELL_BUILD-camera-20261217';
 const index = new URL('./index.html', scope).href;
 const files = ["./", "./index.html", "./styles.css", "./graph-tracks.css", "./graph-layout.js", "./layout-controls.css", "./tree-gestures.js", "./architect.css", "./settings.css", "./app.js", "./study-engine.js", "./progress-sync.js", "./somniel-login.js", "./course-package.js", "./architect-store.js", "./course-cloud.js", "./studio-copy-kit.js", "./course-studio.js", "./settings-reference.js", "./settings-ui.js", "./settings-panel.html", "./architect-panel.html", "./CHATGPT_COURSE_TEMPLATE.md", "./EXAMPLE_COMPLETE_COURSE.json", "./EXAMPLE_BATCH_B001.jsonl", "./EXAMPLE_BATCH_B002.jsonl", "./EXAMPLE_BATCH_B003.jsonl", "./COURSE_PACKAGE_SCHEMA.json", "./icon.svg", "./manifest.webmanifest"].map(name => new URL(name, scope).href);
 const staticPaths = new Set(files);

@@ -21,10 +21,13 @@ test("zoom buttons, percent display and fit button are present and wired (Marcus
   assert.match(app,/\$\("zoomFit"\)\.addEventListener\("click",fitTree\)/);
 });
 test("wheel and pinch zoom remain active alongside visible zoom controls",()=>{
-  assert.match(app,/window\.SDGTreeGestures\.attach\(\{viewport:\$\("viewport"\),getZoom:\(\)=>zoom,setZoom\}\)/);
+  assert.match(app,/window\.SDGTreeGestures\.attach\(\{viewport:\$\("viewport"\),graph:\$\("graph"\),onChange:/);
   assert.match(app,/function setZoom\(value,anchor\)/);
   assert.match(app,/function fitTree\(\)/);
   const gesture=fs.readFileSync(path.join(base,"tree-gestures.js"),"utf8");
-  assert.match(gesture,/addEventListener\("wheel",onWheel,\{passive:false\}\)/);
-  assert.match(gesture,/pinchValues\(\)/);
+  assert.match(gesture,/listen\(viewport,"wheel",wheel,\{passive:false\}\)/);
+  assert.match(gesture,/zoomAt\(camera,camera\.z\*next\.distance\/pinch\.distance,pinch\.middle,next\.middle\)/);
+  assert.match(gesture,/translate3d/);
+  assert.doesNotMatch(gesture,/scrollLeft|scrollTop|spacer\.style/);
+  assert.match(html,/id="settingsGear"/);
 });
