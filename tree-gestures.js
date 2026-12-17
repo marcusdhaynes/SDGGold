@@ -6,7 +6,7 @@
  else root.SDGTreeGestures=api;
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
  "use strict";
- const MIN_ZOOM=.18,MAX_ZOOM=2.5;
+ const MIN_ZOOM=.03,MAX_ZOOM=2.5;
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
  function clampZoom(value){return clamp(Number.isFinite(value)?value:1,MIN_ZOOM,MAX_ZOOM)}
  function anchorZoom(before,after,left,top,anchorX,anchorY){
