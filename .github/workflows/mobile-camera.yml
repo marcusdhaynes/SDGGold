@@ -1,0 +1,29 @@
+name: Mobile camera regression
+on:
+  push:
+    branches: [main]
+    paths: ['tree-gestures.js', 'app.js', 'index.html', 'layout-controls.css', 'tests/mobile-*', '.github/workflows/mobile-camera.yml']
+  pull_request:
+    paths: ['tree-gestures.js', 'app.js', 'index.html', 'layout-controls.css', 'tests/mobile-*', '.github/workflows/mobile-camera.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  camera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check tree-gestures.js && node --check app.js && node tests/mobile-camera.test.cjs
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/sdg-camera" playwright
+          "$RUNNER_TEMP/sdg-camera/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Test mobile layout and gestures in three browser engines
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 &
+          export NODE_PATH="$RUNNER_TEMP/sdg-camera/node_modules"
+          node tests/mobile-browser.cjs
