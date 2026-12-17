@@ -94,5 +94,9 @@ dialog{border-radius:18px}
    handed to the panel through its --somniel-* variables. */
 #sdggold-somniel-dialog{--somniel-surface:#1b3447;--somniel-deep:#0c1c2b;--somniel-accent:#e5b85e;--somniel-accent-warm:#e5b85e;--somniel-accent-2:#3fd3f4;--somniel-accent-3:#3c8bc3;--somniel-text:#f6f1e6;--somniel-muted:#c4d2db;--somniel-border:#bd9b5b;width:min(340px,94vw)!important;background:linear-gradient(180deg,#1b3447,#0c1c2b 88%)!important;border:2px solid #c49b5c!important;border-radius:20px!important;padding:10px!important;box-shadow:0 24px 80px #000c!important}
 #sdggold-somniel-dialog>button{font-size:12px!important;padding:5px 11px!important;margin-bottom:6px!important}
+/* Every colour inside the login fits SDGGold: the Somniel mark and the
+   provider icons render as gold monochrome on the navy circles. */
+#sdggold-somniel-dialog .sl-brand svg{filter:grayscale(1) sepia(1) hue-rotate(2deg) saturate(2.6) brightness(1.12)}
+#sdggold-somniel-dialog .social-circle svg{filter:grayscale(1) sepia(1) hue-rotate(2deg) saturate(2.6) brightness(1.08)}
 #sdggold-somniel-dialog::backdrop{background:#030c14b8}
 #sdggold-somniel-dialog [data-somniel-login]{padding:4px 2px}
