@@ -6,7 +6,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import postgres from "npm:postgres@3.4.5";
 
-const ORIGIN=new Set(["https://marcusdhaynes.github.io","http://localhost:3000","http://localhost:5173","http://127.0.0.1:5500"]);
+const ORIGIN=new Set(["https://marcusdhaynes.github.io","https://appassets.androidplatform.net","http://localhost:3000","http://localhost:5173","http://127.0.0.1:5500"]);
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[a-z0-9][a-z0-9-]{2,99}$/;
 const LIMIT_BYTES=12000000;

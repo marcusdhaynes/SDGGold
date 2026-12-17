@@ -86,9 +86,17 @@
     capture(e.pointerId);
    }
   };
+  /* In the Android app the native shell detects pinch itself and calls
+     SDGNativePinch; the page must not also pinch from pointer events. */
+  const WIN=typeof window!=="undefined"?window:globalThis;
+  WIN.SDGNativePinch=(factor,cx,cy)=>{
+   if(!Number.isFinite(factor)||factor<=0)return;
+   setZoom(clampZoom(getZoom()*factor),{clientX:cx,clientY:cy});
+  };
   const onMove=e=>{
    if(!pointers.has(e.pointerId))return;
    const point=record(e);pointers.set(e.pointerId,point);
+   if(pointers.size>=2&&WIN.__SDG_NATIVE_PINCH){dragged=true;return}
    if(pointers.size>=2){
     e.preventDefault();capture(e.pointerId);
     const next=pinchValues();

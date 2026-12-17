@@ -16,6 +16,17 @@ public final class MainActivity extends Activity {
         content.setBackgroundColor(0xFF102B3D);
         WebSettings s=content.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
+        /* The page does its own pinch zoom; the WebView's built-in zoom must
+           not compete for the gesture. A native scale detector bridges pinch
+           straight into the page zoom as a guarantee. */
+        s.setSupportZoom(false); s.setBuiltInZoomControls(false); s.setDisplayZoomControls(false);
+        final android.view.ScaleGestureDetector scaler=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            @Override public boolean onScale(android.view.ScaleGestureDetector d){
+                content.evaluateJavascript("window.SDGNativePinch&&window.SDGNativePinch("+d.getScaleFactor()+","+d.getFocusX()+","+d.getFocusY()+")",null);
+                return true;
+            }
+        });
+        content.setOnTouchListener((v,ev)->{scaler.onTouchEvent(ev);return false;});
         s.setAllowFileAccess(false); s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         WebViewAssetLoader assets=new WebViewAssetLoader.Builder()
@@ -23,6 +34,9 @@ public final class MainActivity extends Activity {
         content.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request) {
                 return assets.shouldInterceptRequest(request.getUrl());
+            }
+            @Override public void onPageFinished(WebView view,String url){
+                view.evaluateJavascript("window.__SDG_NATIVE_PINCH=true",null);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
                 Uri u=request.getUrl();
