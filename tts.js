@@ -26,7 +26,7 @@
     catch(e){mod=await import("https://esm.run/kokoro-js@1.2.1")}
     /* WASM q8 first: WebGPU q8 produced non-language audio on device.
        WebGPU only as fp32 fallback. */
-    const attempts=[{dtype:"q8",device:"wasm"},{dtype:"q8",device:"cpu"},
+    const attempts=[{dtype:"q4",device:"wasm"},{dtype:"q8",device:"wasm"},{dtype:"q8",device:"cpu"},
      {dtype:"fp32",device:"webgpu"}];
     let lastErr;
     for(const opts of attempts){
@@ -51,6 +51,12 @@
   cache.set(key,url);
   return url;
  }
+ const preQueue=[];let preRunning=false;
+ function prefetch(text){for(const c of chunksOf(text))preQueue.push(c);pumpPre()}
+ async function pumpPre(){if(preRunning||!settings.enabled)return;preRunning=true;
+  while(preQueue.length&&settings.enabled){const c=preQueue.shift();
+   try{await synth(c)}catch{break}}
+  preRunning=false}
  let current=null; /* {audio,ui} only one voice at a time */
  function stopCurrent(){
   if(current){current.audio.pause();current.ui.reset();current=null}
@@ -71,7 +77,7 @@
   const status=document.createElement("span");status.className="tts-status";
   bar.append(scrub,replay,status);
   wrap.append(btn,bar);
-  el.classList.add("tts-host");el.append(wrap);
+  el.classList.add("tts-host");el.append(wrap);prefetch(text);
   const audio=new Audio();audio.preload="auto";audio.playbackRate=settings.speed;
   const ui={reset(){btn.textContent="🔊";wrap.classList.remove("playing")}};
   const chunks=chunksOf(text);let chunkIdx=0,playing=false;
@@ -90,9 +96,13 @@
   }
   async function play(fromStart){if(current&&current.audio!==audio)stopCurrent();
    playChunk(fromStart?0:chunkIdx)}
+  const close=()=>{audio.pause();playing=false;btn.textContent="🔊";
+   wrap.classList.remove("open","playing");
+   if(current&&current.audio===audio)current=null};
+  wrap._close=close;
   btn.addEventListener("click",e=>{
    e.stopPropagation();
-   if(!audio.paused){audio.pause();btn.textContent="▶";wrap.classList.remove("playing");return}
+   if(wrap.classList.contains("open")){close();return}
    play(audio.ended);
   });
   replay.addEventListener("click",e=>{e.stopPropagation();play(true)});
@@ -163,6 +173,10 @@
   new MutationObserver(()=>scan()).observe(document.documentElement,{childList:true,subtree:true});
  }
  if(settings.enabled)loadTTS().catch(()=>{});
+ document.addEventListener("click",e=>{
+  document.querySelectorAll(".tts-wrap.open").forEach(w=>{
+   if(!w.contains(e.target)&&w._close)w._close()});
+ },true);
  if(document.readyState!=="loading")scan();
  else document.addEventListener("DOMContentLoaded",scan);
 })(typeof globalThis!=="undefined"?globalThis:this);
