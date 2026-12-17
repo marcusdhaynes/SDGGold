@@ -67,6 +67,47 @@ function learnCheck(node,allNodes){
  return {question:"Which statement accurately summarizes "+node.title+"?",choices,correct:h%3,
   explanation:correct,stage:"learn",node_id:node.id};
 }
+
+/* Nearby nodes for distractors: same track and at/before level first. */
+function nearbyNodes(node,allNodes){
+ return (allNodes||[]).filter(n=>n.id!==node.id&&n.reinforce&&n.reinforce.answer)
+  .sort((a,b)=>{
+   const sameA=(a.track_ids||[]).some(t=>(node.track_ids||[]).includes(t))?0:1;
+   const sameB=(b.track_ids||[]).some(t=>(node.track_ids||[]).includes(t))?0:1;
+   const overA=(a.tier||0)>(node.tier||0)+1?1:0, overB=(b.tier||0)>(node.tier||0)+1?1:0;
+   return overA-overB||sameA-sameB||Math.abs((a.tier||0)-(node.tier||0))-Math.abs((b.tier||0)-(node.tier||0))||(a.id<b.id?-1:1)});
+}
+function seededShuffle(list,seed){
+ const out=list.slice();let h=(seed*2654435761)>>>0;
+ for(let i=out.length-1;i>0;i--){h=(h*1103515245+12345)>>>0;const j=h%(i+1);[out[i],out[j]]=[out[j],out[i]]}
+ return out;
+}
+/* Dynamic Recall: no typed exact text. Each attempt generates a fresh
+   multiple-choice, matching, or true/false question from the course,
+   rotating type and reshuffling options by seed. */
+function dynamicRecall(node,allNodes,seed){
+ const answer=node.reinforce&&node.reinforce.answer;
+ if(!answer)return null;
+ const near=nearbyNodes(node,allNodes).filter(n=>n.reinforce.answer!==answer);
+ if(near.length<2)return null;
+ const type=["multiple-choice","matching","true-false"][Math.abs(seed||0)%3];
+ if(type==="matching"){
+  const partners=near.slice(0,2);
+  const pairs=[{left:node.title,right:answer},
+   ...partners.map(n=>({left:n.title,right:n.reinforce.answer}))];
+  return {type,question:"Match each concept to its correct summary.",
+   pairs,rights:seededShuffle(pairs.map(p=>p.right),seed+7),explanation:answer};
+ }
+ if(type==="true-false"){
+  const truthy=Math.abs(seed||0)%2===0;
+  const statement=truthy?answer:near[0].reinforce.answer;
+  return {type,question:"True or false — this statement accurately describes "+node.title+":",
+   statement,choices:["True","False"],correct:truthy?0:1,explanation:answer};
+ }
+ const choices=seededShuffle([answer,near[0].reinforce.answer,near[1].reinforce.answer],seed+3);
+ return {type,question:"Which statement accurately summarizes "+node.title+"?",
+  choices,correct:choices.indexOf(answer),explanation:answer};
+}
 function blueprintAllocation(blueprint,total){
  const domains=(blueprint&&blueprint.domains)||[];
  if(!domains.length||!(total>0))return [];
@@ -229,6 +270,6 @@ function nextReview(state,passed,now){
 }
 function initialReview(now){return {interval:0,lapses:0,due:now+REVIEW_INTERVALS_DAYS[0]*86400000}}
 return {REVIEW_INTERVALS_DAYS,norm,keyTerms,gradeRecall,questionKey,poolFor,pickQuestion,
- learnCheck,blueprintAllocation,domainOf,buildMock,buildPartExam,buildCumulativeExam,
+ learnCheck,dynamicRecall,blueprintAllocation,domainOf,buildMock,buildPartExam,buildCumulativeExam,
  partExamSize,cumulativeExamSize,scoreMock,readiness,nextReview,initialReview};
 });

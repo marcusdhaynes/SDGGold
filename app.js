@@ -281,19 +281,48 @@ if(v===0){const box=mk("div","lesson-box");box.append(mk("h3",null,"01 · LEARN 
  else body.append(btn("Continue to Recall →",()=>advance(n,0)));
  return}
 if(v===1){
-const box=mk("div","lesson-box");box.append(mk("h3",null,"02 · RECALL — TYPE IT FROM MEMORY"),mk("p",null,n.reinforce.question),
- mk("small",null,"Type the answer in your own words. It is checked against the key terms — clicking through does not count."));
-const input=mk("textarea","recall-input");input.placeholder="Type your answer from memory…";input.setAttribute("aria-label","Type your recall answer");
-const fb=mk("div");box.append(input);body.append(box,fb);
-body.append(btn("Check my answer",()=>{
- const graded=E().gradeRecall(input.value,n.reinforce.answer);
- if(graded.pass){fb.replaceChildren(mk("div","notice good","✓ Recalled. Key terms matched: "+graded.matched.join(", ")+"."));
-  fb.append(btn("Continue to Practice →",()=>advance(n,1)));}
- else{fb.replaceChildren(mk("div","notice","Not yet — missing key ideas: "+graded.missing.slice(0,6).join(", ")+". Reread the lesson, then type it again."));
-  fb.append(btn("Reread the lesson",()=>{progress[n.id]=0;save();refresh();renderPanel()},true));}
-}));
-body.append(btn(revealed?"Hide Answer":"Reveal Answer (then still type it)",()=>{revealed=!revealed;renderPanel()},true));
-if(revealed)body.append(mk("div","notice good",n.reinforce.answer));
+/* Dynamic Recall: fresh multiple-choice / matching / true-false each
+   attempt. No typed exact text required. */
+const seed=(window.__recallSeed=(window.__recallSeed||0)+1)+n.id.length;
+const dyn=E().dynamicRecall(n,course.nodes,seed);
+const box=mk("div","lesson-box");box.append(mk("h3",null,"02 · RECALL — "+(dyn?dyn.type.replace("-"," ").toUpperCase():"CHECK")));
+const fb=mk("div");
+const wrong=()=>{fb.replaceChildren(mk("div","notice","Not yet. "+(dyn?dyn.explanation:"")));
+ fb.append(btn("Try a new question →",()=>renderPanel()),btn("Reread the lesson",()=>{progress[n.id]=0;save();refresh();renderPanel()},true))};
+const right=()=>{fb.replaceChildren(mk("div","notice good","✓ Recalled."));
+ fb.append(btn("Continue to Practice →",()=>advance(n,1)))};
+if(!dyn){box.append(mk("p",null,n.reinforce.answer));body.append(box);
+ body.append(btn("Continue to Practice →",()=>advance(n,1)));return}
+box.append(mk("p",null,dyn.question));
+if(dyn.statement)box.append(mk("p",null,"“"+dyn.statement+"”"));
+body.append(box,fb);
+if(dyn.type==="matching"){
+ let selected=null;const matched=new Set();
+ const leftBox=mk("div"),rightBox=mk("div");
+ box.append(mk("small",null,"Tap a concept, then tap its correct summary."),leftBox,rightBox);
+ dyn.pairs.forEach(pair=>{
+  const b=mk("button","option-answer",pair.left);
+  b.addEventListener("click",()=>{if(matched.has(pair.left))return;selected=pair;
+   leftBox.querySelectorAll("button").forEach(x=>x.classList.remove("chosen"));b.classList.add("chosen")});
+  leftBox.append(b)});
+ dyn.rights.forEach(rightText=>{
+  const b=mk("button","option-answer",rightText);
+  b.addEventListener("click",()=>{
+   if(!selected||matched.has(selected.left))return;
+   if(selected.right===rightText){matched.add(selected.left);b.classList.add("chosen");b.disabled=true;
+    leftBox.querySelectorAll("button").forEach(x=>{if(x.textContent===selected.left)x.disabled=true});
+    selected=null;
+    if(matched.size===dyn.pairs.length)right();
+    else fb.replaceChildren(mk("div","notice good","✓ Matched "+matched.size+" of "+dyn.pairs.length+"."))}
+   else wrong()});
+  rightBox.append(b)});
+}else{
+ let done=false;
+ dyn.choices.forEach((option,i)=>{const b=mk("button","option-answer",option);
+  b.addEventListener("click",()=>{if(done)return;done=true;b.classList.add("chosen");
+   if(i===dyn.correct)right();else wrong()});
+  box.append(b)});
+}
 return;
 }
 quiz(n,v===2?"practice":v===3?"test":"review",v,body);

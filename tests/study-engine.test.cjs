@@ -140,3 +140,19 @@ test("learn check distractors never come from far-advanced nodes", () => {
   const chk=E.learnCheck(node,all);
   assert.ok(chk.choices.every(c=>!c.startsWith("bars")&&!c.startsWith("mbo")));
 });
+
+test("dynamic recall rotates types, needs no typed text, reshuffles", () => {
+  const mk=(id,tier)=>({id,title:id,tier,track_ids:["t"],reinforce:{answer:id+" summary"}});
+  const node=mk("a",1),all=[node,mk("b",1),mk("c",2),mk("d",2)];
+  const types=[0,1,2].map(s=>E.dynamicRecall(node,all,s).type);
+  assert.deepEqual(types,["multiple-choice","matching","true-false"]);
+  const mc=E.dynamicRecall(node,all,0);
+  assert.equal(mc.choices[mc.correct],"a summary");
+  const match=E.dynamicRecall(node,all,1);
+  assert.equal(match.pairs.length,3);
+  assert.deepEqual(match.rights.slice().sort(),match.pairs.map(p=>p.right).sort());
+  const tf=E.dynamicRecall(node,all,2);
+  assert.equal(tf.choices[tf.correct],"True");
+  const tf2=E.dynamicRecall(node,all,5);
+  assert.equal(tf2.choices[tf2.correct],"False");
+});
