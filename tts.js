@@ -21,15 +21,18 @@
   if(!ttsPromise){
    ttsPromise=(async()=>{
     onStatus&&onStatus("Downloading voice model (once)…");
-    const mod=await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm");
-    const device=navigator.gpu?"webgpu":"wasm";
-    try{
-     return await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",
-      {dtype:device==="webgpu"?"fp32":"q8",device});
-    }catch(e){
-     return await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",
-      {dtype:"q8",device:"wasm"});
+    let mod;
+    try{mod=await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")}
+    catch(e){mod=await import("https://esm.run/kokoro-js@1.2.1")}
+    const attempts=navigator.gpu?
+     [{dtype:"q8",device:"webgpu"},{dtype:"q8",device:"wasm"}]:
+     [{dtype:"q8",device:"wasm"}];
+    let lastErr;
+    for(const opts of attempts){
+     try{return await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",opts)}
+     catch(e){lastErr=e}
     }
+    throw lastErr;
    })();
    ttsPromise.catch(()=>{ttsPromise=null});
   }
@@ -66,18 +69,18 @@
   const status=document.createElement("span");status.className="tts-status";
   bar.append(scrub,replay,status);
   wrap.append(btn,bar);
-  el.after(wrap);
+  el.prepend(wrap);
   const audio=new Audio();audio.preload="auto";
   const ui={reset(){btn.textContent="🔊";wrap.classList.remove("playing")}};
   let ready=false;
   async function ensure(){
    if(ready)return true;
-   btn.textContent="…";status.textContent="";
+   btn.textContent="…";wrap.classList.add("open");status.textContent="";
    try{
     audio.src=await synth(text,s=>{status.textContent=s});
     status.textContent="";ready=true;return true;
    }catch(e){
-    btn.textContent="🔊";status.textContent="Voice unavailable";
+    btn.textContent="🔊";status.textContent="Voice unavailable: "+(e&&e.message?e.message:e);
     console.warn("Kokoro TTS failed",e);return false;
    }
   }
@@ -143,7 +146,7 @@
   const test=document.createElement("button");test.type="button";test.className="action alt";
   test.textContent="▶ Test voice";
   const testText=document.createElement("p");testText.textContent="This is your SDGGold narrator. Every lesson and question can be read aloud.";
-  test.addEventListener("click",()=>{attach(testText);testText.nextElementSibling?.querySelector(".tts-btn")?.click()});
+  test.addEventListener("click",()=>{attach(testText);testText.querySelector(".tts-btn")?.click()});
   box.append(h,note,voiceSel,speed,speedLabel,auto,test,testText);
   container.append(box);
   scan();
