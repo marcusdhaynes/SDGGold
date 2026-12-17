@@ -24,9 +24,11 @@
     let mod;
     try{mod=await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")}
     catch(e){mod=await import("https://esm.run/kokoro-js@1.2.1")}
-    const attempts=navigator.gpu?
-     [{dtype:"q8",device:"webgpu"},{dtype:"q8",device:"wasm"}]:
-     [{dtype:"q8",device:"wasm"}];
+    let hasGPU=false;
+    try{hasGPU=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch{}
+    const attempts=hasGPU?
+     [{dtype:"q8",device:"webgpu"},{dtype:"q8",device:"wasm"},{dtype:"q8",device:"cpu"}]:
+     [{dtype:"q8",device:"wasm"},{dtype:"q8",device:"cpu"}];
     let lastErr;
     for(const opts of attempts){
      try{return await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",opts)}
