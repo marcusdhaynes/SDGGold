@@ -508,9 +508,9 @@ function importCourse(){
   // The user can also paste a full JSON or import numbered JSONL batches there.
 }
 function options(){
-modal("Tree Options",body=>{
+modal("Settings",body=>{
 body.append(mk("p",null,"Gold requires ten verified checkpoints plus a delayed mixed retest. Genuine prerequisites lock descendants; recommended prerequisites only suggest an order and never lock."));
-body.append(btn("Settings · Templates & Examples",()=>{closeModal();window.SDGReferenceSettings?.open()}),btn("Import / Update Course",importCourse),btn("Export Course",exportCourse,true),btn("Fit to Screen",()=>{closeModal();fitTree()},true));
+body.append(btn("Templates & Examples",()=>{closeModal();window.SDGReferenceSettings?.open()}),btn("Import / Update Course",importCourse),btn("Export Course",exportCourse,true),btn("Fit to Screen",()=>{closeModal();fitTree()},true));
 if(window.SDGVoice)window.SDGVoice.settingsUI(body);
 body.append(btn("Reset All Progress",()=>{if(confirm("Clear all progress?")){progress={};study=emptyStudy();save();refresh();closeModal()}},true));
 body.append(btn("Restore Sample Course",()=>{if(confirm("Restore sample course and demo progress?")){course=SAMPLE;progress={observation:10,questions:10,comparison:10,evidence:6,synthesis:4};study=emptyStudy();saved=[];recent=[];localStorage.removeItem(COURSE_STORE);save();refresh();closeModal();fitTree()}},true));
@@ -611,7 +611,7 @@ $("treeOptions").addEventListener("click",options);
 initSidebar();
 window.SDGTreeGestures.attach({viewport:$("viewport"),getZoom:()=>zoom,setZoom});
 $("zoomFit").addEventListener("click",fitTree);$("zoomIn")?.addEventListener("click",()=>setZoom(zoom*1.3));$("zoomOut")?.addEventListener("click",()=>setZoom(zoom/1.3));
-$("settingsButton").addEventListener("click",()=>window.SDGReferenceSettings?.open());
+$("settingsButton").addEventListener("click",options);
 $("account").addEventListener("click",()=>modal("Learning Profile",b=>{
  const sync=window.SDGGoldProgressSync;
  b.append(mk("p",null,sync?sync.statusText():"Progress is stored in this browser and syncs to your Somniel account when you sign in."));

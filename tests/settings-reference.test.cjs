@@ -44,12 +44,16 @@ test("the public settings entry points and reader controls are all connected",()
   const app=fs.readFileSync(path.join(root,"app.js"),"utf8");
   /* Marcus, Dec 18 2026: a settings bubble sits in the top bar again,
      immediately to the left of the account button (which stays). It opens
-     the same Settings reader as the Tree Options entry. */
+     the Settings modal — the one that contains the Voice on/off toggle
+     ("Enable voice buttons") — not just the Templates & Examples reader,
+     which stays reachable from inside that modal. */
   assert.match(page,/id="settingsButton"/);
   assert.match(page,/id="account"/);
   assert.ok(page.indexOf('id="notifications"')<page.indexOf('id="settingsButton"'),"settings bubble must sit right of notifications");
   assert.ok(page.indexOf('id="settingsButton"')<page.indexOf('id="account"'),"settings bubble must sit left of the account button");
-  assert.match(app,/\$\("settingsButton"\)\.addEventListener\("click",\(\)=>window\.SDGReferenceSettings\?\.open\(\)\)/);
+  assert.match(app,/\$\("settingsButton"\)\.addEventListener\("click",options\)/);
+  assert.match(app,/modal\("Settings",body=>\{/);
+  assert.match(app,/window\.SDGVoice\)window\.SDGVoice\.settingsUI\(body\)/);
   assert.match(page,/settings-reference\.js/);assert.match(page,/settings-ui\.js/);assert.match(page,/settings\.css/);
   assert.match(app,/SDGReferenceSettings\?\.open/);
   for(const id of ["ref-copy-all","ref-download-all","ref-reader-content","ref-reader-copy","ref-reader-download","ref-list","ref-close","ref-status"])assert.ok(panel.includes('id="'+id+'"'),"missing "+id);
