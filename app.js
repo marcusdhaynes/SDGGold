@@ -611,6 +611,7 @@ $("treeOptions").addEventListener("click",options);
 initSidebar();
 window.SDGTreeGestures.attach({viewport:$("viewport"),getZoom:()=>zoom,setZoom});
 $("zoomFit").addEventListener("click",fitTree);$("zoomIn")?.addEventListener("click",()=>setZoom(zoom*1.3));$("zoomOut")?.addEventListener("click",()=>setZoom(zoom/1.3));
+$("settingsButton").addEventListener("click",()=>window.SDGReferenceSettings?.open());
 $("account").addEventListener("click",()=>modal("Learning Profile",b=>{
  const sync=window.SDGGoldProgressSync;
  b.append(mk("p",null,sync?sync.statusText():"Progress is stored in this browser and syncs to your Somniel account when you sign in."));

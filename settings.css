@@ -1,5 +1,5 @@
 /* SDGGold app settings: compact navy/gold reference library and scrollable reader. */
-#settingsButton{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #99825a;border-radius:13px;background:linear-gradient(#30495c,#173144);color:#efd49b;font-size:22px;min-width:43px;min-height:42px;box-shadow:inset 0 1px #ffffff19}
+#settingsButton{display:grid;place-items:center;border:1px solid #d2bc8b;border-radius:50%;background:#243c4d;color:#efd49b;font-size:20px;width:40px;height:40px;min-width:40px;min-height:40px;flex:0 0 auto;box-shadow:inset 0 1px #ffffff19}
 #settingsButton:hover,#settingsButton:focus-visible{background:linear-gradient(#42627a,#28475e);border-color:#f1d38e}
 .ref-settings-open{overflow:hidden}
 .ref-overlay{position:fixed;inset:0;z-index:80;padding:clamp(8px,2vw,24px);display:flex;justify-content:center;align-items:center;background:#03111ce8;backdrop-filter:blur(9px)}
@@ -60,9 +60,9 @@
   .ref-reader-top h3{font-size:19px}
 }
 @media(max-width:650px){
-  .toptools{display:flex;gap:0}
-  .toptools>button:not(#settingsButton){display:none}
-  #settingsButton{font-size:21px;min-width:36px;min-height:36px}
+  .toptools{display:flex;gap:6px}
+  .toptools>button:not(#settingsButton):not(#account){display:none}
+  #settingsButton{font-size:19px;width:36px;height:36px;min-width:36px;min-height:36px}
   .ref-overlay{padding:0}
   .ref-dialog{height:100dvh;width:100%;border-radius:0;border:0}
   .ref-dialog-head{padding:17px 13px 12px}
