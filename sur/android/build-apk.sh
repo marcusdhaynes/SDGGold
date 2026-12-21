@@ -25,7 +25,14 @@ printf "sdk.dir=%s\n" "$ANDROID_HOME" > sur/android/local.properties
 RID=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['releaseId'])")
 BLD=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['buildNumber'])")
 CODE=$(git rev-list --count HEAD); echo "versionCode=$CODE (signed predecessor 183)"; [ "$CODE" -gt 183 ] || { echo "versionCode $CODE <= 183: fetch-depth 0 required"; exit 1; }
-gradle -p sur/android assembleRelease --no-daemon -PsurVersionCode="$CODE" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1 || { cat /tmp/gradle.log; python3 -c "import pathlib; t=pathlib.Path('/tmp/gradle.log').read_text(errors='ignore'); i=t.find('* What went wrong:'); seg=t[i:i+1800] if i>=0 else t[-1800:]; print('::error::'+seg.replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"; exit 1; }
+GRADLE_OK=0
+for ATTEMPT in 1 2 3; do
+  if gradle -p sur/android assembleRelease --no-daemon -PsurVersionCode="$CODE" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1; then GRADLE_OK=1; break; fi
+  echo "gradle attempt $ATTEMPT failed"; tail -20 /tmp/gradle.log
+  grep -q "Could not resolve" /tmp/gradle.log || break
+  echo "transient dependency resolution failure; retrying in 20s"; sleep 20
+done
+[ "$GRADLE_OK" = 1 ] || { cat /tmp/gradle.log; python3 -c "import pathlib; t=pathlib.Path('/tmp/gradle.log').read_text(errors='ignore'); i=t.find('* What went wrong:'); seg=t[i:i+1800] if i>=0 else t[-1800:]; print('::error::'+seg.replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"; exit 1; }
 cat /tmp/gradle.log
 ls -l sur/android/app/build/outputs/apk/release/
 # --- Artifact verification: green CI must mean the app is IN the APK. ---
