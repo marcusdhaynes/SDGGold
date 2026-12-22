@@ -5,6 +5,19 @@ on:
   push:
     branches: [sur-containers]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version"
+        required: true
+        default: "0.1.0"
+      app_name:
+        description: "App display name"
+        required: true
+        default: "SDGGold"
+      signed_android:
+        description: "Sign Android with keystore secrets"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -55,16 +68,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: sur/desktop/dist/*
-  ios-unsigned:
+          path: sur/dist/desktop/*
+          if-no-files-found: ignore
+  ios:
     needs: bundle
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
-      - run: bash sur/ios/build-unsigned.sh
+      - run: bash sur/ios/build-ios.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: sur-ios-unsigned
-          path: sur/ios/build/*.ipa
+          name: sur-ios
+          path: sur/dist/ios/*
+          if-no-files-found: ignore
