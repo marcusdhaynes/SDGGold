@@ -1,5 +1,8 @@
-# SUR containers CI (installed from sur/ci/sur-matrix.yml)
-# Builds a signed portable bundle and platform containers for this app.
+# STAGED COPY — activate by copying this file verbatim to
+# .github/workflows/sur-matrix.yml (connector cannot push workflows).
+# SDGGold paths: desktop zips land in sur/desktop/dist/ (NOT sur/dist/desktop/),
+# iOS script is sur/ios/build-unsigned.sh (there is no build-ios.sh).
+# Uploads fail on empty so a wrong path can never silently drop artifacts.
 name: SUR containers
 on:
   push:
@@ -30,25 +33,21 @@ jobs:
         with:
           name: sur-bundle
           path: sur/dist/sur-bundle.tar.gz
+          if-no-files-found: error
   android:
     needs: bundle
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        with: {fetch-depth: 0}
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
       - run: bash sur/android/build-apk.sh
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.PHEME_ANDROID_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.PHEME_ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.PHEME_ANDROID_KEY_ALIAS }}
-          CERT_SHA256: ${{ vars.PHEME_ANDROID_CERT_SHA256 }}
       - uses: actions/upload-artifact@v4
         with:
           name: sur-android-apk
           path: sur/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
   desktop:
     needs: bundle
     strategy:
@@ -68,18 +67,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: sur/dist/desktop/*
-          if-no-files-found: ignore
-  ios:
+          path: sur/desktop/dist/*
+          if-no-files-found: error
+  ios-unsigned:
     needs: bundle
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
-      - run: bash sur/ios/build-ios.sh
+      - run: bash sur/ios/build-unsigned.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: sur-ios
-          path: sur/dist/ios/*
-          if-no-files-found: ignore
+          name: sur-ios-unsigned
+          path: sur/ios/build/*.ipa
+          if-no-files-found: error
