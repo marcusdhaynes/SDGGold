@@ -1,0 +1,85 @@
+# SUR containers CI (installed from sur/ci/sur-matrix.yml)
+# Builds a signed portable bundle and platform containers for this app.
+name: SUR containers
+on:
+  push:
+    branches: [sur-containers]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version"
+        required: true
+        default: "0.1.0"
+      app_name:
+        description: "App display name"
+        required: true
+        default: "SDGGold"
+      signed_android:
+        description: "Sign Android with keystore secrets"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash sur/build-bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sur-bundle
+          path: sur/dist/sur-bundle.tar.gz
+  android:
+    needs: bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with: {name: sur-bundle, path: sur/dist}
+      - run: bash sur/android/build-apk.sh
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.PHEME_ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.PHEME_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PHEME_ANDROID_KEY_ALIAS }}
+          CERT_SHA256: ${{ vars.PHEME_ANDROID_CERT_SHA256 }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sur-android-apk
+          path: sur/android/app/build/outputs/apk/release/*.apk
+  desktop:
+    needs: bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, artifact: sur-linux}
+          - {os: macos-latest, artifact: sur-macos}
+          - {os: windows-2022, artifact: sur-windows}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: sur-bundle, path: sur/dist}
+      - shell: bash
+        run: bash sur/desktop/build-desktop.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: sur/dist/desktop/*
+          if-no-files-found: ignore
+  ios:
+    needs: bundle
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: sur-bundle, path: sur/dist}
+      - run: bash sur/ios/build-ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sur-ios
+          path: sur/dist/ios/*
+          if-no-files-found: ignore
