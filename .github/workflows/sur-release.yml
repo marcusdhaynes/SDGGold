@@ -1,0 +1,92 @@
+# SUR release workflow — copy to .github/workflows/sur-release.yml to enable.
+# This copy lives in sur/ci/ because the sur-containers branch intentionally
+# adds no files outside sur/; activating the workflow is a one-file copy.
+#
+# Manual dispatch only. Run it from the sur-containers branch (Actions tab ->
+# "SUR release" -> Run workflow -> branch: sur-containers). The release job
+# publishes a GitHub Release tagged sur-v<version> with every built artifact.
+#
+# Targets: web + Android are required. Linux (AppImage), Windows (zip) and
+# macOS (dmg) are best-effort — a native failure never blocks the release.
+# Android is debug-signed unless signed_android=true and the keystore
+# secrets exist (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) — currently only Pheme has them.
+name: SUR release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (tag becomes sur-v<version>)"
+        required: true
+        default: "0.1.0"
+      app_name:
+        description: "App display name"
+        required: true
+        default: "SDG Gold"
+      signed_android:
+        description: "Sign Android with keystore secrets (Pheme only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    uses: ./.github/workflows/sur-build.yml
+    with:
+      target: web
+      version: ${{ inputs.version }}
+      app_name: ${{ inputs.app_name }}
+      signed_android: ${{ inputs.signed_android }}
+    secrets: inherit
+  android:
+    uses: ./.github/workflows/sur-build.yml
+    with:
+      target: android
+      version: ${{ inputs.version }}
+      app_name: ${{ inputs.app_name }}
+      signed_android: ${{ inputs.signed_android }}
+    secrets: inherit
+  linux:
+    uses: ./.github/workflows/sur-build.yml
+    with:
+      target: linux
+      version: ${{ inputs.version }}
+      app_name: ${{ inputs.app_name }}
+      signed_android: ${{ inputs.signed_android }}
+    secrets: inherit
+  windows:
+    uses: ./.github/workflows/sur-build.yml
+    with:
+      target: windows
+      version: ${{ inputs.version }}
+      app_name: ${{ inputs.app_name }}
+      signed_android: ${{ inputs.signed_android }}
+    secrets: inherit
+  macos:
+    uses: ./.github/workflows/sur-build.yml
+    with:
+      target: macos
+      version: ${{ inputs.version }}
+      app_name: ${{ inputs.app_name }}
+      signed_android: ${{ inputs.signed_android }}
+    secrets: inherit
+  release:
+    needs: [web, android, linux, windows, macos]
+    if: ${{ always() && needs.web.result == 'success' && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sur-v${{ inputs.version }}
+          name: SUR v${{ inputs.version }}
+          generate_release_notes: true
+          files: dist/*
+          fail_on_unmatched_files: true
