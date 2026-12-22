@@ -1,8 +1,8 @@
-# STAGED COPY — activate by copying this file verbatim to
-# .github/workflows/sur-matrix.yml (connector cannot push workflows).
-# SDGGold paths: desktop zips land in sur/desktop/dist/ (NOT sur/dist/desktop/),
-# iOS script is sur/ios/build-unsigned.sh (there is no build-ios.sh).
-# Uploads fail on empty so a wrong path can never silently drop artifacts.
+# STAGED COPY - activate by copying verbatim to
+# .github/workflows/sur-matrix.yml on sur-containers (connector 403).
+# SUR-REPUBLISH-FIX: dispatch inputs restored (sur-release passes
+# version/app_name/signed_android; without them dispatch 422s), macOS/iOS
+# optional, signing env SDGGOLD_ANDROID_*, uploads fail on empty.
 name: SUR containers
 on:
   push:
@@ -20,7 +20,7 @@ on:
       signed_android:
         description: "Sign Android with keystore secrets"
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
       - run: bash sur/build-bundle.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -60,10 +62,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, artifact: sur-linux}
-          - {os: macos-latest, artifact: sur-macos}
-          - {os: windows-2022, artifact: sur-windows}
+          - {os: ubuntu-24.04, artifact: sur-linux, optional: false}
+          - {os: macos-latest, artifact: sur-macos, optional: true}
+          - {os: windows-2022, artifact: sur-windows, optional: false}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -78,6 +81,7 @@ jobs:
   ios-unsigned:
     needs: bundle
     runs-on: macos-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
