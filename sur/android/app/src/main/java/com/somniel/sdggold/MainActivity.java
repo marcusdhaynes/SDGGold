@@ -14,6 +14,8 @@ import java.io.*; import java.util.*;
 public class MainActivity extends Activity {
   private WebView web; private SurUpdater sur; private final Handler h=new Handler(Looper.getMainLooper());
   private static final String HOST="appassets.androidplatform.net";
+  private static boolean local(Uri u){return u!=null&&"https".equals(u.getScheme())&&HOST.equals(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&u.getPath()!=null&&u.getPath().startsWith("/assets/");}
+  private static WebResourceResponse missing(){return new WebResourceResponse("text/plain",null,404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
   @Override protected void onCreate(Bundle b){ super.onCreate(b);
     sur=new SurUpdater(this); sur.onBoot();
     web=new WebView(this);
@@ -31,22 +33,24 @@ public class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient(){
       @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
         if(!HOST.equals(r.getUrl().getHost())) return null; // Supabase/Kokoro CDN: real network
-        String path=r.getUrl().getPath(); if(path==null) return null;
-        if(!path.startsWith("/assets/")) return null;
+        if(!local(r.getUrl())||!"GET".equals(r.getMethod())) return missing();
+        String path=r.getUrl().getPath();
         path=path.substring("/assets".length()); if(path.equals("/")) path="/index.html";
+        if(path.contains("\\")||Arrays.asList(path.split("/")).contains(".."))return missing();
         if(path.endsWith("/sw.js")) return resp("text/javascript",new ByteArrayInputStream(new byte[0])); // native no-op SW
         File slot=sur.activeSlot();
         try{ if(slot!=null){ File f=new File(slot,path.substring(1));
             if(f.getCanonicalPath().startsWith(slot.getCanonicalPath()+File.separator)&&f.isFile())
-              return resp(mime(path),new FileInputStream(f)); }
+              return resp(mime(path),new FileInputStream(f)); return missing(); }
           return resp(mime(path),getAssets().open("www"+path));
         }catch(Exception e){ return new WebResourceResponse("text/plain",null,404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0])); } }
       @Override public void onPageFinished(WebView v,String u){
+        if(u==null||!local(Uri.parse(u)))return;
         v.evaluateJavascript("window.__SDG_NATIVE_PINCH=true;",null);
         if(sur.provisional()) scheduleHealth(); }
       @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
         Uri u=request.getUrl();
-        if("https".equals(u.getScheme())&&HOST.equals(u.getHost())&&u.getPath()!=null&&u.getPath().startsWith("/assets/")) return false;
+        if(local(u)) return false;
         if(request.isForMainFrame()&&request.hasGesture()&&"https".equals(u.getScheme())){
           try{ startActivity(new Intent(Intent.ACTION_VIEW,u)); }catch(ActivityNotFoundException ignored){} }
         return true; }
