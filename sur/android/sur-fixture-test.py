@@ -91,7 +91,10 @@ try:
  assert prefs().get("current")=="fixture-base" and not prefs().get("provisional"),prefs()
  await_(ready,"baseline visible")
  assert marker()=="ABSENT"
- evaluate("if(document.querySelector('#sidebarToggle').getAttribute('aria-label')==='Collapse sidebar')document.querySelector('#sidebarToggle').click(); true")
+ # On narrow displays the initial collapsed state is only a media-query default, not persisted.
+ evaluate("if(document.querySelector('#sidebarToggle').getAttribute('aria-label')==='Expand sidebar')document.querySelector('#sidebarToggle').click(); true")
+ await_(lambda:evaluate("document.querySelector('#sidebarToggle').getAttribute('aria-label')==='Collapse sidebar'"),"real expanded sidebar")
+ evaluate("document.querySelector('#sidebarToggle').click(); true")
  await_(sidebar,"synthetic sidebar marker")
  force_stop();reset_schedule();mode="native-too-old";launch()
  await_(lambda:"native-too-old" in seen and prefs().get("lastCheck",0)>0,"signed incompatible native minimum rejected")
