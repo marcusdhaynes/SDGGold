@@ -77,6 +77,29 @@ jobs:
           name: sur-android-apk
           path: sur/dist/android/*.apk
           if-no-files-found: error
+  sur-content-fixture:
+    # Isolated implementation qualification, no production key, endpoint, artifact, or account data.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python3 -m pip install websocket-client
+      - name: Enable hosted emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Disposable signed SUR activation and rollback test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash sur/android/qualify-content-fixture.sh
   desktop:
     needs: bundle
     strategy:
