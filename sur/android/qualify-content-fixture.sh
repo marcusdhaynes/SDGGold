@@ -27,7 +27,8 @@ import {buildManifest,sign,verify,KEY_ID} from './sur/shared/sur.mjs';
 const lab=process.env.LAB,a=path.join(lab,'android/app/src/main/assets/www');
 const {privateKey,publicKey}=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const pub=publicKey.export({type:'spki',format:'der'}).toString('base64');
-const base=fs.readdirSync(a).filter(n=>fs.statSync(path.join(a,n)).isFile()).map(n=>({path:n,data:fs.readFileSync(path.join(a,n))}));
+function walk(dir,rel=''){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{const n=rel?rel+'/'+e.name:e.name;return e.isDirectory()?walk(path.join(dir,e.name),n):[{path:n,data:fs.readFileSync(path.join(dir,e.name))}];});}
+const base=walk(a);
 function make(id,build,files){
  const {manifest,objects}=buildManifest({appId:'sdggold',releaseId:id,version:'1.0.'+build,buildNumber:build,files,
   createdAt:new Date().toISOString().replace(/\.\d+Z$/,'Z'),blobBaseUrl:'https://127.0.0.1:18443/objects/',
@@ -37,8 +38,12 @@ function make(id,build,files){
  return signed;
 }
 const good=make('fixture-good',2,[...base,{path:'sur-fixture-marker.txt',data:Buffer.from('VERIFIED-FIXTURE-2')}]);
-const bad=make('fixture-badhealth',3,[{path:'index.html',data:Buffer.from('<!doctype html><html><body>UNHEALTHY-FIXTURE-3</body></html>')}]);
-fs.writeFileSync(path.join(lab,'good.json'),JSON.stringify(good));fs.writeFileSync(path.join(lab,'badhealth.json'),JSON.stringify(bad));
+const repaired=make('fixture-cache-repair',3,[...base,{path:'sur-fixture-marker.txt',data:Buffer.from('VERIFIED-FIXTURE-3')}]);
+const bad=make('fixture-badhealth',4,[{path:'index.html',data:Buffer.from('<!doctype html><html><body>UNHEALTHY-FIXTURE-3</body></html>')}]);
+fs.writeFileSync(path.join(lab,'good.json'),JSON.stringify(good));
+fs.writeFileSync(path.join(lab,'cache-repair.json'),JSON.stringify(repaired));
+const oldNative=sign({...good,releaseId:'fixture-native-too-old',minNativeVersion:'99.0.0'},privateKey);
+fs.writeFileSync(path.join(lab,'native-too-old.json'),JSON.stringify(oldNative));fs.writeFileSync(path.join(lab,'badhealth.json'),JSON.stringify(bad));
 fs.writeFileSync(path.join(lab,'invalid.json'),JSON.stringify({...good,version:'9.9.9'})); // signed bytes tampered
 const updater=path.join(lab,'android/app/src/main/java/com/somniel/sdggold/SurUpdater.java');
 let u=fs.readFileSync(updater,'utf8').replace(/static final String MANIFEST_URL = "[^"]+"/,'static final String MANIFEST_URL = "https://127.0.0.1:18443/stable.json"').replace(/static final String PUBLIC_KEY_B64 = "[^"]+"/,'static final String PUBLIC_KEY_B64 = "'+pub+'"');
