@@ -51,6 +51,27 @@ jobs:
           KEY_ALIAS: ${{ secrets.SDGGOLD_ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.SDGGOLD_ANDROID_KEY_PASSWORD }}
           CERT_SHA256: ${{ vars.SDGGOLD_ANDROID_CERT_SHA256 }}
+      - name: Fetch and verify previous official signed APK
+        run: |
+          curl --fail --location --retry 3 --output /tmp/sdg-previous.apk https://github.com/marcusdhaynes/SDGGold/releases/download/v0.1.183/SDGGold-Android.apk
+          echo "7d64b5e081ed7ad0f605b4adcb7b6c9ac4718758664a053a10d0fbf14dbe4d98  /tmp/sdg-previous.apk" | sha256sum -c -
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          OLD=$("$TOOLS/apksigner" verify --print-certs /tmp/sdg-previous.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          NEW=$("$TOOLS/apksigner" verify --print-certs sur/dist/android/SDGGold-sur-v0.1.0-android.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          test -n "$OLD" && test "$OLD" = "$NEW"
+      - name: Enable hosted emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Qualify launch and persisted sidebar across signed upgrade
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash sur/android/qualify-signed-upgrade.sh
       - uses: actions/upload-artifact@v4
         with:
           name: sur-android-apk
