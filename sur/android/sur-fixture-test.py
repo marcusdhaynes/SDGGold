@@ -13,7 +13,7 @@ class Server(BaseHTTPRequestHandler):
   elif self.path.startswith("/objects/") and len(self.path.split("/")[-1])==64:
    f=lab/"objects"/self.path.split("/")[-1]
    if not f.is_file(): self.send_error(404);return
-   body=f.read_bytes()
+   body=f.read_bytes(); seen.append(self.path)
   else: self.send_error(404);return
   self.send_response(200);self.send_header("Content-Length",str(len(body)));self.end_headers()
   self.wfile.write(body)
@@ -93,6 +93,9 @@ try:
  assert marker()=="ABSENT"
  evaluate("if(document.querySelector('#sidebarToggle').getAttribute('aria-label')==='Collapse sidebar')document.querySelector('#sidebarToggle').click(); true")
  await_(sidebar,"synthetic sidebar marker")
+ force_stop();reset_schedule();mode="native-too-old";launch()
+ await_(lambda:"native-too-old" in seen and prefs().get("lastCheck",0)>0,"signed incompatible native minimum rejected")
+ assert prefs().get("current")=="fixture-base" and not prefs().get("provisional"),prefs()
  force_stop();reset_schedule();mode="good";launch()
  await_(lambda:prefs().get("provisional")=="fixture-good","valid signature/digest staged")
  await_(ready,"running old UI")
@@ -101,14 +104,25 @@ try:
  force_stop();launch()
  await_(lambda:prefs().get("current")=="fixture-good" and not prefs().get("provisional"),"healthy provisional activation")
  await_(lambda:ready() and marker()=="VERIFIED-FIXTURE-2" and sidebar(),"valid activated slot and sidebar")
+ # Corrupt only a disposable cached object, not the current copied slot.
+ force_stop()
+ cached=next(x["sha256"] for x in json.loads((lab/"good.json").read_text())["files"] if x["path"]=="index.html")
+ adb("shell","run-as",pkg,"sh","-c","cat > files/sur/objects/"+cached,data=b"bad")
+ seen.clear();reset_schedule();mode="cache-repair";launch()
+ await_(lambda:prefs().get("provisional")=="fixture-cache-repair","invalid cached object repaired and signed successor staged")
+ assert "/objects/"+cached in seen
+ assert marker()=="VERIFIED-FIXTURE-2"
+ force_stop();launch()
+ await_(lambda:prefs().get("current")=="fixture-cache-repair" and not prefs().get("provisional"),"repaired successor activation")
+ await_(lambda:ready() and marker()=="VERIFIED-FIXTURE-3" and sidebar(),"repaired content and sidebar")
  force_stop();reset_schedule();mode="badhealth";launch()
  await_(lambda:prefs().get("provisional")=="fixture-badhealth","signed unhealthy content staged")
- assert marker()=="VERIFIED-FIXTURE-2","next boot atomicity broken"
+ assert marker()=="VERIFIED-FIXTURE-3","next boot atomicity broken"
  force_stop();launch()
- await_(lambda:"fixture-badhealth" in prefs().get("quarantine",[]) and prefs().get("current")=="fixture-good" and not prefs().get("provisional"),"unhealthy auto rollback")
- await_(lambda:ready() and marker()=="VERIFIED-FIXTURE-2" and sidebar(),"rolled-back working content and local preference")
+ await_(lambda:"fixture-badhealth" in prefs().get("quarantine",[]) and prefs().get("current")=="fixture-cache-repair" and not prefs().get("provisional"),"unhealthy auto rollback")
+ await_(lambda:ready() and marker()=="VERIFIED-FIXTURE-3" and sidebar(),"rolled-back working content and local preference")
  assert installtime()==stamp
- print("PASS: disposable P-256 fixture rejected tampered signature, staged signed payload without mid-boot mixing, activated next launch, rolled back unhealthy payload, preserved sidebar and same APK install timestamp.")
+ print("PASS: disposable P-256 fixture rejected tampered signature and incompatible signed native minimum, repaired corrupt cache, staged signed payload without mid-boot mixing, activated next launch, rolled back unhealthy payload, preserved sidebar and same APK install timestamp.")
 finally:
  adb("forward","--remove","tcp:19222",check=False)
  adb("reverse","--remove","tcp:18443",check=False)
