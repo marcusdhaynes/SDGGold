@@ -53,7 +53,8 @@ def reset_schedule():
  xml=ET.fromstring(adb("shell","run-as",pkg,"cat","shared_prefs/sur.xml"))
  for n in list(xml):
   if n.get("name") in ("lastCheck","backoffUntil"):xml.remove(n)
- adb("shell","run-as",pkg,"sh","-c","cat > shared_prefs/sur.xml",data=ET.tostring(xml))
+ adb("shell",f"run-as {pkg} sh -c 'cat > shared_prefs/sur.xml'",data=ET.tostring(xml))
+ assert "lastCheck" not in prefs() and "backoffUntil" not in prefs(),"fixture schedule reset failed"
 def launch():
  adb("shell","monkey","-p",pkg,"-c","android.intent.category.LAUNCHER","1")
  await_(lambda:adb("shell","pidof",pkg).strip(),"fixture process")
@@ -110,7 +111,8 @@ try:
  # Corrupt only a disposable cached object, not the current copied slot.
  force_stop()
  cached=next(x["sha256"] for x in json.loads((lab/"good.json").read_text())["files"] if x["path"]=="index.html")
- adb("shell","run-as",pkg,"sh","-c","cat > files/sur/objects/"+cached,data=b"bad")
+ adb("shell",f"run-as {pkg} sh -c 'cat > files/sur/objects/{cached}'",data=b"bad")
+ assert adb("shell","run-as",pkg,"cat","files/sur/objects/"+cached)==b"bad","fixture cache tamper failed"
  seen.clear();reset_schedule();mode="cache-repair";launch()
  await_(lambda:prefs().get("provisional")=="fixture-cache-repair","invalid cached object repaired and signed successor staged")
  assert "/objects/"+cached in seen
