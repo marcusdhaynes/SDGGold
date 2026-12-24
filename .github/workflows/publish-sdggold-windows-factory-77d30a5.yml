@@ -1,0 +1,159 @@
+name: Publish exact independently qualified SDGGold Windows unsigned factory
+on:
+  push:
+    branches: [publish/sdggold-windows-factory-77d30a5]
+    paths: [.github/workflows/publish-sdggold-windows-factory-77d30a5.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: sdggold-windows-factory-v1.0.0-77d30a5
+  cancel-in-progress: false
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: marcusdhaynes/SDGGold
+      SOURCE: 77d30a5b3ab0a843faff0cae7164da3c5be494c1
+      AUDIT: 88908bd447bb3b977e66ed11aa46e249eb587570
+      TAG: windows-factory-v1.0.0-77d30a5
+      FILE: SDGGold-windows-x64-unsigned-portable.exe
+      SHA: 9c51e48c992bad87c3b119c95190aae2c01fb2a2950d1a7615aff8c09ff42350
+      BYTES: '3528704'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approval scope and positive prior qualification
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$REPO"
+          test "$GITHUB_REF" = refs/heads/publish/sdggold-windows-factory-77d30a5
+          git merge-base --is-ancestor "$SOURCE" "$AUDIT"
+          git merge-base --is-ancestor "$AUDIT" HEAD
+          test "$(git diff --name-only "$AUDIT" HEAD)" = .github/workflows/publish-sdggold-windows-factory-77d30a5.yml
+          gh api "repos/$REPO/actions/runs/51555231897" | jq -e --arg s "$SOURCE" '.id==51555231897 and .head_sha==$s and .head_branch=="verify/sdggold-windows-offline-factory" and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$REPO/actions/jobs/159336695425" | jq -e '.id==159336695425 and .run_id==51555231897 and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$REPO/actions/runs/51557399090" | jq -e --arg s "$AUDIT" '.id==51557399090 and .head_sha==$s and .head_branch=="verify/sdggold-windows-factory-release-hold" and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$REPO/actions/jobs/159343903965" | jq -e '.id==159343903965 and .run_id==51557399090 and .status=="completed" and .conclusion=="success"'
+          gh api --allow-escape-sequences "repos/$REPO/actions/jobs/159343903965/logs" > "$RUNNER_TEMP/audit-log.txt"
+          grep -Eq '^[0-9-]+T[0-9:.]+Z PASS independent actual EXE Authenticode=NotSigned' "$RUNNER_TEMP/audit-log.txt"
+      - name: Reverify both immutable artifacts and direct raw asset
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/sdggold-publish"
+          mkdir -p "$work"
+          for spec in '17756175452 held-sdggold-windows-x64-unsigned-factory 1424092 2b8688222624c3526e4e44bc83d111d5b696a6fff3d1db0cd558d2480c99a45f app' '17756095671 sdggold-windows-evidence 1619390 3b8fabf875c82e65e1a0e795e3010312bc5a3c925da4d2b39114464a99ffbf2c evidence'; do
+            read -r id name size digest stem <<< "$spec"
+            gh api "repos/$REPO/actions/artifacts/$id" | jq -e --argjson id "$id" --arg name "$name" --argjson size "$size" --arg digest "sha256:$digest" --arg source "$SOURCE" '.id==$id and .name==$name and .size_in_bytes==$size and .digest==$digest and .expired==false and .workflow_run.id==51555231897 and .workflow_run.head_sha==$source'
+            gh api "repos/$REPO/actions/artifacts/$id/zip" > "$work/$stem.zip"
+            test "$(stat -c %s "$work/$stem.zip")" = "$size"
+            echo "$digest  $work/$stem.zip" | sha256sum -c -
+          done
+          python3 - "$work" <<'PY'
+          import pathlib,hashlib,struct,zipfile,sys,os
+          w=pathlib.Path(sys.argv[1]); name=os.environ['FILE']; sha=os.environ['SHA']; size=int(os.environ['BYTES'])
+          with zipfile.ZipFile(w/'app.zip') as z:
+              assert z.namelist()==[name] and z.getinfo(name).file_size==size
+              b=z.read(name)
+          assert len(b)==size and hashlib.sha256(b).hexdigest()==sha
+          assert b[:2]==b'MZ'
+          pe=struct.unpack_from('<I',b,60)[0]
+          assert b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664
+          assert struct.unpack_from('<H',b,pe+24)[0]==0x20b
+          assert struct.unpack_from('<II',b,pe+24+112+8*4)==(0,0)
+          with zipfile.ZipFile(w/'evidence.zip') as z:
+              pngs={'initial.png','validated-studio.png','checkpoint.png','reopened-progress.png','reopened-studio.png'}
+              exported='downloads/SDGGold_understanding-fair-investigations.json'
+              assert set(x.filename for x in z.infolist() if not x.is_dir())==pngs|{'exact-identity.txt',exported}
+              assert all(x.filename=='downloads/' for x in z.infolist() if x.is_dir())
+              actual=dict(line.split('=',1) for line in z.read('exact-identity.txt').decode('utf-8-sig').splitlines())
+              assert actual=={'source':os.environ['SOURCE'],'original':'866bd2cf76f7724322e6aeaca70b9e4c9480c4f0','sha256':sha,'bytes':str(size),'architecture':'PE x64','signature':'NotSigned'}
+              assert all(z.read(p).startswith(b'\x89PNG\r\n\x1a\n') for p in pngs)
+              output=z.read(exported);assert hashlib.sha256(output).hexdigest()=='5aa770dff20814c8da6f8fc26b1091d683b709e0cc99bdf343056e947cf14967'
+              import json
+              original=pathlib.Path('EXAMPLE_COMPLETE_COURSE.json').read_bytes()
+              assert json.loads(output)==json.loads(original)
+          (w/name).write_bytes(b)
+          print('Exact approved raw unsigned PE32+ x64 EXE verified:',len(b),sha)
+          PY
+      - name: Confirm no existing tag, draft or release and capture current latest
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/sdggold-publish"
+          for endpoint in "repos/$REPO/git/ref/tags/$TAG" "repos/$REPO/releases/tags/$TAG"; do
+            if gh api "$endpoint" > "$work/conflict.json" 2>"$work/conflict.err"; then
+              echo "Conflict at $endpoint: refusing overwrite" >&2; exit 1
+            fi
+            grep -q 'HTTP 404' "$work/conflict.err" || { cat "$work/conflict.err"; exit 1; }
+          done
+          # GET by tag omits drafts, so also enumerate authenticated releases.
+          gh api --paginate "repos/$REPO/releases?per_page=100" > "$work/releases-before.json"
+          jq -se --arg tag "$TAG" 'add | all(.tag_name!=$tag)' "$work/releases-before.json"
+          jq -s 'add | map({id,tag_name,target_commitish,draft,prerelease,assets:(.assets|map({id,name,size,digest})|sort_by(.id))})|sort_by(.id)' "$work/releases-before.json" > "$work/existing-before.json"
+          if gh api "repos/$REPO/releases/latest" > "$work/latest-before.json" 2>"$work/latest-before.err"; then
+            jq -r '.id' "$work/latest-before.json" > "$work/latest-before"
+          else
+            grep -q 'HTTP 404' "$work/latest-before.err" || { cat "$work/latest-before.err"; exit 1; }
+            echo none > "$work/latest-before"
+          fi
+      - name: Create exact unique draft and verify uploaded direct bytes
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/sdggold-publish"
+          cat > "$work/notes.md" <<'EOF'
+          **Unsigned Windows x64 portable EXE — SDGGold immutable offline-only factory.**
+          
+          Direct standalone Windows x64 executable; system Microsoft WebView2 required. Actual Windows Server 2022 hosted runtime tested. Authenticode NotSigned; Windows SmartScreen may warn. Not an installer or automatic desktop updater; no universal Windows compatibility claim. Existing Android and other releases remain untouched.
+
+          Local learning works offline: public synthetic sample course import, deterministic validation, actual JSON export (same parsed content), true prerequisite enforcement, correct/incorrect Learn checkpoint behavior, saved concept/sidebar preference and persisted IndexedDB course, Studio import and progress after normal close/reopen. Only 30 public original interface/reference/example files included; no private course content bundled. Source parity independently verified; Windows text line endings differ only by deterministic Git LF-to-CRLF conversion.
+
+          This is the offline-only factory: cloud/Somniel sign-in, online TTS and automatic desktop updates are unavailable. No shared legacy SUR signing pin or remote updater.
+
+          SHA-256: 9c51e48c992bad87c3b119c95190aae2c01fb2a2950d1a7615aff8c09ff42350
+          Size: 3,528,704 bytes.
+          Qualification: https://github.com/marcusdhaynes/SDGGold/actions/runs/51555231897/job/159336695425
+          Independent audit: https://github.com/marcusdhaynes/SDGGold/actions/runs/51557399090/job/159343903965
+          EOF
+          # Create only this approved new draft, no latest designation, no other release mutation.
+          gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$SOURCE" -f name='SDGGold Windows x64 — unsigned offline-only factory' -f body="$(cat "$work/notes.md")" -F draft=true -F prerelease=false -f make_latest=false > "$work/draft.json"
+          jq -e --arg tag "$TAG" --arg source "$SOURCE" '.draft==true and .tag_name==$tag and .target_commitish==$source and (.assets|length)==0' "$work/draft.json"
+          id="$(jq -r '.id' "$work/draft.json")"
+          upload="$(jq -r '.upload_url' "$work/draft.json" | cut -d'{' -f1)"
+          test "$upload" = "https://uploads.github.com/repos/$REPO/releases/$id/assets"
+          gh api -X POST "$upload?name=$FILE" -H 'Content-Type: application/octet-stream' --input "$work/$FILE" > "$work/asset.json"
+          jq -e --arg file "$FILE" --argjson size "$BYTES" --arg dig "sha256:$SHA" '.name==$file and .size==$size and .state=="uploaded" and .digest==$dig' "$work/asset.json"
+          aid="$(jq -r '.id' "$work/asset.json")"
+          gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$aid" > "$work/draft-download"
+          test "$(stat -c %s "$work/draft-download")" = "$BYTES"
+          echo "$SHA  $work/draft-download" | sha256sum -c -
+          gh api "repos/$REPO/releases/$id" | jq -e --arg tag "$TAG" --arg source "$SOURCE" --arg file "$FILE" --argjson aid "$aid" '.draft==true and .tag_name==$tag and .target_commitish==$source and (.assets|length)==1 and .assets[0].id==$aid and .assets[0].name==$file'
+          echo "$id" > "$work/id"
+          echo "$aid" > "$work/aid"
+      - name: Publish verified draft non-latest and verify actual public direct URL
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/sdggold-publish"
+          id="$(cat "$work/id")"
+          aid="$(cat "$work/aid")"
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -f make_latest=false > "$work/published.json"
+          url="https://github.com/$REPO/releases/download/$TAG/$FILE"
+          jq -e --arg tag "$TAG" --arg source "$SOURCE" --arg file "$FILE" --argjson aid "$aid" --argjson size "$BYTES" --arg dig "sha256:$SHA" --arg url "$url" '.draft==false and .tag_name==$tag and .target_commitish==$source and (.assets|length)==1 and .assets[0].id==$aid and .assets[0].name==$file and .assets[0].size==$size and .assets[0].digest==$dig and .assets[0].browser_download_url==$url' "$work/published.json"
+          gh api "repos/$REPO/git/ref/tags/$TAG" | jq -e --arg source "$SOURCE" '.object.type=="commit" and .object.sha==$source'
+          curl --fail --location --retry 4 --retry-delay 2 --proto '=https' -o "$work/public-download" "$url"
+          test "$(stat -c %s "$work/public-download")" = "$BYTES"
+          echo "$SHA  $work/public-download" | sha256sum -c -
+          if gh api "repos/$REPO/releases/latest" > "$work/latest-after.json" 2>"$work/latest-after.err"; then
+            jq -r '.id' "$work/latest-after.json" > "$work/latest-after"
+          else
+            grep -q 'HTTP 404' "$work/latest-after.err" || { cat "$work/latest-after.err"; exit 1; }
+            echo none > "$work/latest-after"
+          fi
+          cmp "$work/latest-before" "$work/latest-after"
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -s --argjson id "$id" 'add | map(select(.id!=$id)|{id,tag_name,target_commitish,draft,prerelease,assets:(.assets|map({id,name,size,digest})|sort_by(.id))})|sort_by(.id)' > "$work/existing-after.json"
+          cmp "$work/existing-before.json" "$work/existing-after.json"
+          echo "PASS existing release metadata and asset identities unchanged"
+          printf 'PASS published exact unsigned factory only: %s\nRelease ID %s; asset ID %s; SHA256 %s bytes %s\n' "$url" "$id" "$aid" "$SHA" "$BYTES"
