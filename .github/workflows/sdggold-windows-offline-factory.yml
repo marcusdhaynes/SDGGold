@@ -1,0 +1,158 @@
+name: SDGGold exact Windows immutable offline factory HOLD
+on:
+  push:
+    branches: [verify/sdggold-windows-offline-factory]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact original source, public allowlisted live parity and existing validation
+        run: |
+          set -eu
+          git merge-base --is-ancestor 866bd2cf76f7724322e6aeaca70b9e4c9480c4f0 HEAD
+          git diff --name-only 866bd2cf76f7724322e6aeaca70b9e4c9480c4f0 HEAD | python3 -c 'import sys; files=sys.stdin.read().splitlines(); assert files and all(f==".github/workflows/sdggold-windows-offline-factory.yml" or f.startswith("windows-factory-qualification/") for f in files)'
+          python3 - <<'PY'
+          import hashlib,pathlib,json,urllib.request,urllib.parse,re
+          root=pathlib.Path('.')
+          paths=json.loads((root/'windows-factory-qualification/public-allowlist.json').read_text())
+          assert len(paths)==30 and len(set(paths))==30 and all('/' not in p and 'c715' not in p.lower() and p!='sw.js' for p in paths)
+          base='https://marcusdhaynes.github.io/SDGGold/'
+          def get(url):
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'SDGGold-source-drift-audit/1.0'}),timeout=20) as r: return r.geturl(),r.read()
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          _,manifest=get(base+'update-manifest.json')
+          assert json.loads(manifest)['version']=='866bd2cf76f7724322e6aeaca70b9e4c9480c4f0'
+          for p in paths:
+              file=root/p;assert file.is_file() and not file.is_symlink()
+              link=base+p;effective,live=get(link)
+              assert effective==link and live==file.read_bytes(),p
+              print('PASS exact public source/live',p,len(live),sha(live))
+          print('PASS 30 allowlisted public files exact to current canonical live source; no private course requested or packaged.')
+          PY
+          for f in app.js study-engine.js course-studio.js course-package.js architect-store.js; do node --check "$f"; done
+          node --test tests/*.test.cjs
+          node tools/validate-course.cjs EXAMPLE_COMPLETE_COURSE.json
+          node tools/validate-course.cjs EXAMPLE_BATCH_B001.jsonl EXAMPLE_BATCH_B002.jsonl EXAMPLE_BATCH_B003.jsonl
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build immutable single-file local factory with explicit public file list
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor 866bd2cf76f7724322e6aeaca70b9e4c9480c4f0 HEAD
+          if ($LASTEXITCODE) { throw 'original source ancestry mismatch' }
+          $diff=@(git diff --name-only 866bd2cf76f7724322e6aeaca70b9e4c9480c4f0 HEAD)
+          if (!$diff.Count -or ($diff | Where-Object { $_ -ne '.github/workflows/sdggold-windows-offline-factory.yml' -and !($_.StartsWith('windows-factory-qualification/')) })) { throw 'original source modified' }
+          $root=$PWD.Path
+          Set-Location windows-factory-qualification
+          npx --yes @tauri-apps/cli@2 icon ../icon.svg
+          if ($LASTEXITCODE) { throw 'icon generation failed' }
+          cargo test --release --manifest-path src-tauri/Cargo.toml factory_tests
+          if ($LASTEXITCODE) { throw 'factory tests failed' }
+          npx --yes @tauri-apps/cli@2 build --no-bundle --target x86_64-pc-windows-msvc --ci
+          if ($LASTEXITCODE) { throw 'native build failed' }
+          $from='src-tauri/target/x86_64-pc-windows-msvc/release/sdggold-factory.exe'
+          if (!(Test-Path $from)) { throw 'native standalone binary missing' }
+          New-Item -Type Directory "$env:RUNNER_TEMP/sdg-single","$env:RUNNER_TEMP/sdg-evidence" -Force | Out-Null
+          $exe="$env:RUNNER_TEMP/sdg-single/SDGGold-windows-x64-unsigned-portable.exe"
+          Copy-Item $from $exe
+          $hash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          $size=(Get-Item $exe).Length
+          if ((Get-AuthenticodeSignature $exe).Status -ne 'NotSigned') { throw 'unexpected signing status' }
+          $env:EXE_PROOF=$exe; $env:SOURCE_ROOT=$root
+          @'
+          import os,pathlib,struct,json,hashlib,re
+          root=pathlib.Path(os.environ["SOURCE_ROOT"]);exe=pathlib.Path(os.environ["EXE_PROOF"]);b=exe.read_bytes()
+          assert b[:2]==b'MZ'
+          pe=struct.unpack_from('<I',b,60)[0]
+          assert b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664
+          paths=json.loads((root/'windows-factory-qualification/public-allowlist.json').read_text())
+          assert len(paths)==len(set(paths))==30
+          # The Rust builder is consumed as an explicit literal list, not a directory wildcard.
+          source=(root/'windows-factory-qualification/src-tauri/build.rs').read_text()
+          names=re.search(r'let names=\[(.*?)\];',source).group(1)
+          assert json.loads('['+names+']')==paths
+          for p in paths:
+              assert '/' not in p and 'c715' not in p.lower() and p!='sw.js'
+              exact=(root/p).read_bytes()
+              assert exact in b,p
+              print('PASS immutable embedded public source',p,len(exact),hashlib.sha256(exact).hexdigest())
+          print('PASS 30 exact public file bytes embedded; no service worker or private course entry in allowlist')
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'embedded exact source gate failed' }
+          if (@(Get-ChildItem "$env:RUNNER_TEMP/sdg-single" -File).Count -ne 1) { throw 'unexpected companion files' }
+          "source=$env:GITHUB_SHA`noriginal=866bd2cf76f7724322e6aeaca70b9e4c9480c4f0`nsha256=$hash`nbytes=$size`narchitecture=PE x64`nsignature=NotSigned" | Set-Content "$env:RUNNER_TEMP/sdg-evidence/exact-identity.txt"
+          Get-Content "$env:RUNNER_TEMP/sdg-evidence/exact-identity.txt"
+      - name: Actual offline Windows guest course import, study, export, persistent restart
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=(Resolve-Path "$env:RUNNER_TEMP/sdg-single/SDGGold-windows-x64-unsigned-portable.exe").Path
+          $proof=(Resolve-Path 'windows-factory-qualification/windows-proof.mjs').Path
+          $fixture=(Resolve-Path 'EXAMPLE_COMPLETE_COURSE.json').Path
+          $out="$env:RUNNER_TEMP/sdg-evidence"
+          $profile="$env:RUNNER_TEMP/sdg-profile"
+          New-Item -Type Directory $profile -Force | Out-Null
+          $env:WEBVIEW2_USER_DATA_FOLDER=$profile
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=19224 --remote-debugging-address=127.0.0.1 --disable-background-networking'
+          $webviews=@(Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Recurse -Filter msedgewebview2.exe -File | Select-Object -ExpandProperty FullName)
+          if (!$webviews.Count) { throw 'System WebView2 runtime absent' }
+          $rules=@()
+          try {
+            foreach ($program in @($exe)+$webviews) {
+              $name='SDGGold isolated offline qualification '+[Guid]::NewGuid()
+              New-NetFirewallRule -DisplayName $name -Direction Outbound -Program $program -Action Block -Profile Any -RemoteAddress Any | Out-Null
+              $rule=Get-NetFirewallRule -DisplayName $name
+              if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block') { throw 'offline gate not enabled' }
+              $rules+=$name
+            }
+            'App + all installed WebView2 executable paths have all outbound firewall traffic blocked. Local CDP is a loopback-only inbound listener.'
+            foreach ($mode in 'study','verify-restart') {
+              $p=Start-Process -FilePath $exe -PassThru -WorkingDirectory (Split-Path $exe)
+              try {
+                node $proof $mode $out $fixture
+                if ($LASTEXITCODE) { throw "Actual native proof mode $mode failed" }
+                if ($p.HasExited) { throw 'App exited before normal close' }
+                if (!$p.CloseMainWindow()) { throw 'Normal close rejected' }
+                if (!$p.WaitForExit(15000)) { throw 'Normal close timed out' }
+                if ($p.ExitCode -ne 0) { throw "App exit code $($p.ExitCode)" }
+                Start-Sleep -Seconds 2
+              } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+            }
+            $actual=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+            if (!(Get-Content "$out/exact-identity.txt" | Select-String -SimpleMatch "sha256=$actual")) { throw 'tested exact executable changed' }
+            'PASS exact native offline course import/validation/export/learning/reopen; public synthetic fixture only, no account actions.'
+          } finally {
+            foreach ($name in $rules) { Remove-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdggold-windows-evidence
+          path: ${{ runner.temp }}/sdg-evidence/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: held-sdggold-windows-x64-unsigned-factory
+          path: ${{ runner.temp }}/sdg-single/SDGGold-windows-x64-unsigned-portable.exe
+          if-no-files-found: ignore
+          retention-days: 14
