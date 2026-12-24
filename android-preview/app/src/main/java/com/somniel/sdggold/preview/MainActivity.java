@@ -20,6 +20,8 @@ import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private static final String HOST="appassets.androidplatform.net";
+    // Separate path from legacy unsigned /assets/ service-worker scope, same storage origin.
+    private static final String FACTORY="/factory-v2/";
     WebView content;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -42,19 +44,25 @@ public final class MainActivity extends Activity {
         });
         content.setOnTouchListener((v,ev)->{scaler.onTouchEvent(ev);return false;});
         WebViewAssetLoader assets=new WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(MainActivity.this)).build();
+            .addPathHandler(FACTORY,new WebViewAssetLoader.AssetsPathHandler(MainActivity.this)).build();
         content.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request) {
-                return assets.shouldInterceptRequest(request.getUrl());
+                Uri u=request.getUrl();
+                if ("https".equals(u.getScheme()) && HOST.equals(u.getHost())) {
+                    WebResourceResponse response=assets.shouldInterceptRequest(u);
+                    if(response!=null)return response;
+                    return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+                }
+                return null;
             }
             @Override public void onPageFinished(WebView view,String url){
-                if (!url.equals("https://"+HOST+"/assets/index.html")) return;
+                if (!url.equals("https://"+HOST+FACTORY+"index.html")) return;
                 String build=bundledVersion();
                 view.evaluateJavascript("window.__SDG_NATIVE_PINCH=true;window.__SDG_BUILD="+JSONObject.quote(build==null?"":build.substring(0,Math.min(7,build.length())))+";",null);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
                 Uri u=request.getUrl();
-                if ("https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath()!=null && u.getPath().startsWith("/assets/")) return false;
+                if ("https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath()!=null && u.getPath().startsWith(FACTORY)) return false;
                 if (request.isForMainFrame() && request.hasGesture() && "https".equals(u.getScheme())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW,u)); }
                     catch(ActivityNotFoundException ignored) { }
@@ -79,7 +87,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
         setContentView(root);
-        content.loadUrl("https://"+HOST+"/assets/index.html");
+        content.loadUrl("https://"+HOST+FACTORY+"index.html");
     }
 
     // Factory assets only. Do not trust legacy downloaded executable roots or shell APK cache.
