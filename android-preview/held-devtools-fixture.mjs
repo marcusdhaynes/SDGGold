@@ -43,8 +43,11 @@ try{
  check(await evalJS("(()=>{const b=document.querySelector('.node');b.click();return document.querySelector('#panelLayer').classList.contains('open');})()"),'actual app node panel did not open');
  check(await evalJS("(()=>{localStorage.setItem('sdg-held-fixture','synthetic-offline-marker');return localStorage.getItem('sdg-held-fixture')==='synthetic-offline-marker';})()"),'local storage write');
  console.log('PASS actual node panel and synthetic local data write; unsafe bridge absent');
- await close();adb('shell','am','force-stop',pkg);await connect();
- check(await evalJS("localStorage.getItem('sdg-held-fixture')==='synthetic-offline-marker' && typeof window.SDGShell==='undefined' && document.title!=='LEGACY-UNSIGNED-SENTINEL'"),'local data/relaunch');
+ // WebView's DOM storage commit is asynchronous; allow normal foreground writeback and background lifecycle before a forced-process restart.
+ await sleep(10000);check(await evalJS("localStorage.getItem('sdg-held-fixture')==='synthetic-offline-marker'"),'foreground local marker was unexpectedly removed');
+ await close();adb('shell','input','keyevent','KEYCODE_HOME');await sleep(3000);adb('shell','am','force-stop',pkg);await connect();
+ check(await evalJS("typeof window.SDGShell==='undefined' && document.title!=='LEGACY-UNSIGNED-SENTINEL'"),'legacy code after relaunch');
+ check(await evalJS("localStorage.getItem('sdg-held-fixture')==='synthetic-offline-marker'"),'local marker not retained after normal background then restart');
  check(await evalJS("(()=>{localStorage.removeItem('sdg-held-fixture');return localStorage.getItem('sdg-held-fixture')===null;})()"),'synthetic data cleanup');
  console.log('PASS actual factory relaunch retained synthetic marker, legacy root never executed');
 }finally{await close();adb('shell','am','force-stop',pkg)}
