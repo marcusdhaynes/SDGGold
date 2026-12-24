@@ -1,0 +1,86 @@
+name: SDGGold exact held Windows factory native driver retry
+on:
+  push:
+    branches: [verify/sdggold-held-windows-driver]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: held-sdggold-windows-x64-unsigned-factory
+          run-id: 51553730861
+          github-token: ${{ github.token }}
+          repository: marcusdhaynes/SDGGold
+          path: ${{ runner.temp }}/sdg-single/
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdggold-windows-evidence
+          run-id: 51553730861
+          github-token: ${{ github.token }}
+          repository: marcusdhaynes/SDGGold
+          path: ${{ runner.temp }}/sdg-evidence/
+      - name: Exact held original binary, no recompilation
+        shell: pwsh
+        run: |
+          $exe="$env:RUNNER_TEMP/sdg-single/SDGGold-windows-x64-unsigned-portable.exe"
+          if ((Get-Item $exe).Length -ne 3528192 -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne '7f3ab14c2a5e8495a7e5d22d30bcd4256bd0b1023b71e4f4f255d440b4d608a9' -or (Get-AuthenticodeSignature $exe).Status -ne 'NotSigned') { throw 'held raw binary mismatch' }
+          Get-Content "$env:RUNNER_TEMP/sdg-evidence/exact-identity.txt"
+      - name: Actual offline Windows guest course import, study, export, persistent restart
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=(Resolve-Path "$env:RUNNER_TEMP/sdg-single/SDGGold-windows-x64-unsigned-portable.exe").Path
+          $proof=(Resolve-Path 'windows-factory-qualification/windows-proof.mjs').Path
+          $fixture=(Resolve-Path 'EXAMPLE_COMPLETE_COURSE.json').Path
+          $out="$env:RUNNER_TEMP/sdg-evidence"
+          $profile="$env:RUNNER_TEMP/sdg-profile"
+          New-Item -Type Directory $profile -Force | Out-Null
+          $env:WEBVIEW2_USER_DATA_FOLDER=$profile
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=19224 --remote-debugging-address=127.0.0.1 --disable-background-networking'
+          $webviews=@(Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Recurse -Filter msedgewebview2.exe -File | Select-Object -ExpandProperty FullName)
+          if (!$webviews.Count) { throw 'System WebView2 runtime absent' }
+          $rules=@()
+          try {
+            foreach ($program in @($exe)+$webviews) {
+              $name='SDGGold isolated offline qualification '+[Guid]::NewGuid()
+              New-NetFirewallRule -DisplayName $name -Direction Outbound -Program $program -Action Block -Profile Any -RemoteAddress Any | Out-Null
+              $rule=Get-NetFirewallRule -DisplayName $name
+              if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block') { throw 'offline gate not enabled' }
+              $rules+=$name
+            }
+            'App + all installed WebView2 executable paths have all outbound firewall traffic blocked. Local CDP is a loopback-only inbound listener.'
+            foreach ($mode in 'study','verify-restart') {
+              $p=Start-Process -FilePath $exe -PassThru -WorkingDirectory (Split-Path $exe)
+              try {
+                node $proof $mode $out $fixture
+                if ($LASTEXITCODE) { throw "Actual native proof mode $mode failed" }
+                if ($p.HasExited) { throw 'App exited before normal close' }
+                if (!$p.CloseMainWindow()) { throw 'Normal close rejected' }
+                if (!$p.WaitForExit(15000)) { throw 'Normal close timed out' }
+                if ($p.ExitCode -ne 0) { throw "App exit code $($p.ExitCode)" }
+                Start-Sleep -Seconds 2
+              } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+            }
+            $actual=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+            if (!(Get-Content "$out/exact-identity.txt" | Select-String -SimpleMatch "sha256=$actual")) { throw 'tested exact executable changed' }
+            'PASS exact native offline course import/validation/export/learning/reopen; public synthetic fixture only, no account actions.'
+          } finally {
+            foreach ($name in $rules) { Remove-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdggold-held-native-driver-evidence
+          path: ${{ runner.temp }}/sdg-evidence/
+          if-no-files-found: ignore
