@@ -1,0 +1,19 @@
+name: SDGGold passive fixture synthetic only
+on:
+  push:
+    branches: [verify/sdggold-passive-sur-fixture]
+    paths: ['sur-v2-fixture/**','.github/workflows/sdggold-passive-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test sur-v2-fixture/passive.test.mjs
