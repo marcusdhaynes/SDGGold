@@ -1,0 +1,73 @@
+name: SDGGold held debug fixture only retry
+on:
+  push:
+    branches: [verify/sdggold-held-native-passive]
+    paths: ['.github/workflows/sdggold-held-debug-retry.yml']
+permissions:
+  contents: read
+jobs:
+  actual-debug:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Factory source assets and credential gate; no production content
+        run: |
+          set -euo pipefail
+          out=android-preview/app/src/main/assets
+          mkdir -p "$out"
+          cp *.html *.css *.js *.json *.jsonl *.md icon.svg manifest.webmanifest "$out/"
+          printf '%s\n' "$GITHUB_SHA" > "$out/source-commit.txt"
+          python3 - "$out" <<'PY'
+          import pathlib,re,sys
+          pat=re.compile(rb'AI' + rb'za[A-Za-z0-9_-]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:api[_-]?key|client[_-]?secret)\s*["\x27]?\s*[:=]\s*["\x27][a-zA-Z0-9_+/=-]{20,}',re.I)
+          for p in pathlib.Path(sys.argv[1]).rglob('*'):
+              if p.is_file() and (p.stat().st_size>128000000 or pat.search(p.read_bytes())): raise SystemExit('HOLD: asset credential marker or oversized unscanned file')
+          print('Packaged factory source credential pattern gate clear (not absolute proof)')
+          PY
+          ! grep -Eq 'SDGShell|updateWebroot|checkShellUpdate|web-current.txt|addJavascriptInterface|launchShellInstall' android-preview/app/src/main/java/com/somniel/sdggold/preview/MainActivity.java
+          ! grep -q REQUEST_INSTALL_PACKAGES android-preview/app/src/main/AndroidManifest.xml
+      - name: Build disposable debug fixture before emulator boot
+        run: gradle -p android-preview assembleDebug --no-daemon -PsomnielCandidateId=com.somniel.sdggold.android.fixture -PsomnielCandidateVersion=1000183
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual native WebView fixtures; offline connectivity only
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            for i in 1 2 3 4 5 6 7 8 9 10; do adb shell dumpsys connectivity > "$RUNNER_TEMP/debug-network"; grep -Eiq 'Active default network: (none|null)' "$RUNNER_TEMP/debug-network" && break; sleep 2; done; grep -Eiq 'Active default network: (none|null)' "$RUNNER_TEMP/debug-network"
+            adb install "$(find android-preview/app/build/outputs/apk/debug -name '*.apk' | head -1)"
+            adb shell "run-as com.somniel.sdggold.android.fixture mkdir -p files/web-abcd1234 cache/shell"
+            adb shell "run-as com.somniel.sdggold.android.fixture sh -c 'echo abcd1234 > files/web-current.txt'"
+            adb shell "run-as com.somniel.sdggold.android.fixture sh -c 'echo LEGACY-UNSIGNED-SENTINEL > files/web-abcd1234/index.html'"
+            adb shell "run-as com.somniel.sdggold.android.fixture sh -c 'echo fake > cache/shell/SDGGold-Android.apk'"
+            node android-preview/held-devtools-fixture.mjs
+            adb shell dumpsys package com.somniel.sdggold.android.fixture | grep -q 'REQUEST_INSTALL_PACKAGES' && exit 1 || true
