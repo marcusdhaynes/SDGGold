@@ -54,12 +54,18 @@ jobs:
                   assert r.geturl()==url
                   return r.read()
           manifest=json.loads(read(base+'update-manifest.json'));assert manifest['version']==os.environ['ORIGINAL']
+          exact_count=0; crlf_count=0
           for p in paths:
               original=subprocess.check_output(['git','show',os.environ['ORIGINAL']+':'+p])
               actual=(root/p).read_bytes()
-              # Windows checkout may translate line endings; source qualification and actual embedded bytes are LF.
-              assert actual==original and read(base+p)==original,p
-          print('PASS exact original and currently live 30 public allowlist files, no private package/worker/shared legacy pin/remote updater, offline CSP and local asset protocol.')
+              assert read(base+p)==original,p
+              # Windows hosted checkout may use deterministic Git LF->CRLF translation only.
+              if actual==original: exact_count+=1
+              else:
+                  assert b'\r\n' not in original and actual==original.replace(b'\n',b'\r\n'),p
+                  crlf_count+=1
+              print('Public file',p,'original/live',hashlib.sha256(original).hexdigest(),'Windows checkout',hashlib.sha256(actual).hexdigest())
+          print('PASS exact original/live bytes and Windows checkout line-ending-only transformation for 30 public allowlist files: unchanged',exact_count,'CRLF',crlf_count,'; no private package/worker/shared legacy pin/remote updater, offline CSP and local asset protocol.')
           '@ | python -
           if ($LASTEXITCODE) { throw 'public source/policy gate failed' }
       - name: Original positive runtime and source logs; immutable exact artifacts
