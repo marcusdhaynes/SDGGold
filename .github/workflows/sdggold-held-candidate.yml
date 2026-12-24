@@ -1,0 +1,230 @@
+name: SDGGold held factory migration and signed continuity
+on:
+  push:
+    branches: [verify/sdggold-held-native-passive]
+    paths: ['.github/workflows/sdggold-held-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  actual-debug:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Factory source assets and credential gate; no production content
+        run: |
+          set -euo pipefail
+          out=android-preview/app/src/main/assets
+          mkdir -p "$out"
+          cp *.html *.css *.js *.json *.jsonl *.md icon.svg manifest.webmanifest "$out/"
+          printf '%s\n' "$GITHUB_SHA" > "$out/source-commit.txt"
+          python3 - "$out" <<'PY'
+          import pathlib,re,sys
+          pat=re.compile(rb'AI' + rb'za[A-Za-z0-9_-]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:api[_-]?key|client[_-]?secret)\s*["\x27]?\s*[:=]\s*["\x27][a-zA-Z0-9_+/=-]{20,}',re.I)
+          for p in pathlib.Path(sys.argv[1]).rglob('*'):
+              if p.is_file() and (p.stat().st_size>128000000 or pat.search(p.read_bytes())): raise SystemExit('HOLD: asset credential marker or oversized unscanned file')
+          print('Packaged factory source credential pattern gate clear (not absolute proof)')
+          PY
+          ! grep -Eq 'SDGShell|updateWebroot|checkShellUpdate|web-current.txt|addJavascriptInterface|launchShellInstall' android-preview/app/src/main/java/com/somniel/sdggold/preview/MainActivity.java
+          ! grep -q REQUEST_INSTALL_PACKAGES android-preview/app/src/main/AndroidManifest.xml
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual native WebView fixtures; offline connectivity only
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            adb shell dumpsys connectivity | grep -Eiq 'Active default network: (none|null)'
+            gradle -p android-preview connectedDebugAndroidTest --no-daemon -PsomnielCandidateId=com.somniel.sdggold.android.fixture -PsomnielCandidateVersion=1000183
+  permanent-held:
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Download immutable public APK and verify original identity, certificate and hash
+        run: |
+          set -euo pipefail
+          base=https://github.com/marcusdhaynes/SDGGold/releases/download/v0.1.183/
+          curl --fail --silent --show-error --location --retry 2 -o "$RUNNER_TEMP/original.apk" "${base}SDGGold-Android.apk"
+          curl --fail --silent --show-error --location --retry 2 -o "$RUNNER_TEMP/original.sha256" "${base}SDGGold-Android.apk.sha256"
+          expected=$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/original.sha256")
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          echo "$expected  $RUNNER_TEMP/original.apk" | sha256sum -c -
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/original.apk" > "$RUNNER_TEMP/original-certs"
+          grep -Eq 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/original-certs"
+          grep -Eq 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/original-certs"
+          "$tools/aapt" dump badging "$RUNNER_TEMP/original.apk" > "$RUNNER_TEMP/original-badging"
+          grep -F "package: name='com.somniel.sdggold.android' versionCode='183'" "$RUNNER_TEMP/original-badging"
+      - name: Bundle exact held factory source and gate credentials
+        run: |
+          set -euo pipefail
+          out=android-preview/app/src/main/assets
+          mkdir -p "$out"
+          cp *.html *.css *.js *.json *.jsonl *.md icon.svg manifest.webmanifest "$out/"
+          printf '%s\n' "$GITHUB_SHA" > "$out/source-commit.txt"
+          python3 - "$out" <<'PY'
+          import pathlib,re,sys
+          pat=re.compile(rb'AI' + rb'za[A-Za-z0-9_-]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:api[_-]?key|client[_-]?secret)\s*["\x27]?\s*[:=]\s*["\x27][a-zA-Z0-9_+/=-]{20,}',re.I)
+          for p in pathlib.Path(sys.argv[1]).rglob('*'):
+              if p.is_file() and (p.stat().st_size>128000000 or pat.search(p.read_bytes())): raise SystemExit('HOLD: asset credential marker or oversized unscanned file')
+          print('Factory source gate clear (not absolute proof)')
+          PY
+          ! grep -Eq 'SDGShell|updateWebroot|checkShellUpdate|web-current.txt|addJavascriptInterface|launchShellInstall' android-preview/app/src/main/java/com/somniel/sdggold/preview/MainActivity.java
+          ! grep -q REQUEST_INSTALL_PACKAGES android-preview/app/src/main/AndroidManifest.xml
+          code=$(git rev-list --count HEAD)
+          ((code > 183))
+          echo "CANDIDATE_CODE=$code" >> "$GITHUB_ENV"
+          gradle -p android-preview assembleRelease --no-daemon -PsomnielCandidateId=com.somniel.sdggold.android "-PsomnielCandidateVersion=$code"
+      - name: Existing repository-scoped permanent signer; no release, no key creation
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.SDGGOLD_ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.SDGGOLD_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SDGGOLD_ANDROID_KEY_ALIAS }}
+          CERT_SHA256: ${{ vars.SDGGOLD_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$CERT_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
+          [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$KEY_ALIAS" ]
+          grep -Fqi "certificate SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/original-certs"
+          apk=$(find android-preview/app/build/outputs/apk/release -type f -name '*.apk' | head -1)
+          test -n "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          trap 'rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/aligned.apk"' EXIT
+          base64 --decode .github/signing/sdggold-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:KEYSTORE_PASSWORD > "$RUNNER_TEMP/release.p12"
+          chmod 600 "$RUNNER_TEMP/release.p12"
+          "$tools/zipalign" -f -p 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/candidate.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/candidate.apk" > "$RUNNER_TEMP/candidate-certs"
+          grep -Fqi "certificate SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/candidate-certs"
+          grep -Eq 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/candidate-certs"
+          grep -Eq 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/candidate-certs"
+          "$tools/aapt" dump badging "$RUNNER_TEMP/candidate.apk" > "$RUNNER_TEMP/candidate-badging"
+          grep -F "package: name='com.somniel.sdggold.android' versionCode='$CANDIDATE_CODE'" "$RUNNER_TEMP/candidate-badging"
+          ! grep -q application-debuggable "$RUNNER_TEMP/candidate-badging"
+          ! grep -q REQUEST_INSTALL_PACKAGES "$RUNNER_TEMP/candidate-badging"
+          python3 - "$RUNNER_TEMP/candidate.apk" <<'PY'
+          import zipfile,re,sys
+          pat=re.compile(rb'AI' + rb'za[A-Za-z0-9_-]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:api[_-]?key|client[_-]?secret)\s*["\x27]?\s*[:=]\s*["\x27][a-zA-Z0-9_+/=-]{20,}',re.I)
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for i in z.infolist():
+                  if not i.is_dir() and (i.file_size>128000000 or pat.search(z.read(i))): raise SystemExit('HOLD: final APK credential marker or oversized entry')
+          PY
+          sha256sum "$RUNNER_TEMP/candidate.apk" | tee "$RUNNER_TEMP/candidate.sha256"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare same exact APK upgrade acceptance
+        run: |
+          cat > "$RUNNER_TEMP/upgrade.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          pkg=com.somniel.sdggold.android
+          sha256sum -c "$RUNNER_TEMP/candidate.sha256"
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          for i in {1..10}; do
+            adb shell dumpsys connectivity > "$RUNNER_TEMP/network"
+            grep -Eiq 'Active default network: (none|null)' "$RUNNER_TEMP/network" && break
+            sleep 2
+          done
+          grep -Eiq 'Active default network: (none|null)' "$RUNNER_TEMP/network"
+          ready(){
+            local activity
+            activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | tail -1)
+            [[ "$activity" == "$pkg/"* ]]
+            adb shell am start -W -n "$activity" | grep -i 'Status: ok'
+            for i in {1..15}; do
+              adb shell uiautomator dump /sdcard/sdg-ui.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/sdg-ui.xml "$RUNNER_TEMP/sdg-ui.xml" >/dev/null 2>&1 || true
+              adb shell dumpsys activity activities > "$RUNNER_TEMP/activity"
+              if grep -E 'mResumedActivity|topResumedActivity' "$RUNNER_TEMP/activity" | grep -F "$pkg" >/dev/null && python3 - "$RUNNER_TEMP/sdg-ui.xml" "$pkg" <<'PY'
+          import sys,xml.etree.ElementTree as E
+          try: root=E.parse(sys.argv[1])
+          except: sys.exit(1)
+          labels=set()
+          for node in root.iter('node'):
+              if node.get('package')!=sys.argv[2] or node.get('class')!='android.webkit.WebView': continue
+              for n in node.iter('node'):
+                  if n.get('text','').strip() or n.get('content-desc','').strip():
+                      labels.add((n.get('text',''),n.get('content-desc','')))
+          print('Actual offline WebView labels (values suppressed):',len(labels))
+          sys.exit(0 if len(labels)>=2 else 1)
+          PY
+              then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          adb install "$RUNNER_TEMP/original.apk" | grep -x Success
+          ready
+          before=$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')
+          test -n "$before"
+          adb shell am force-stop "$pkg"
+          adb install -r "$RUNNER_TEMP/candidate.apk" | grep -x Success
+          after=$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')
+          test "$before" = "$after"
+          ready
+          adb shell am force-stop "$pkg"
+          ready
+          echo 'PASS: exact original→permanent-signed held factory candidate; install time retained, offline relaunch, actual UI'
+          SH
+      - name: Exact same signed bytes API34
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/upgrade.sh"
+      - name: Exact same signed bytes API36
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/upgrade.sh"
+      - name: Delete held APKs and any key remnants
+        if: always()
+        run: rm -f "$RUNNER_TEMP/candidate.apk" "$RUNNER_TEMP/original.apk" "$RUNNER_TEMP/aligned.apk" "$RUNNER_TEMP/release.p12"
