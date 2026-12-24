@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions),windows_subsystem="windows")]
 include!(concat!(env!("OUT_DIR"),"/embedded.rs"));
 fn origin(uri:&tauri::http::Uri)->bool{
- uri.scheme_str()==Some("http")&&uri.authority().map(|a|a.as_str())==Some("sur.localhost")
+ // Wry maps the Windows HTTP virtual origin back to its exact registered internal protocol.
+ let scheme=uri.scheme_str();let host=uri.authority().map(|a|a.as_str());
+ (scheme==Some("sur")&&host==Some("localhost"))||(scheme==Some("http")&&host==Some("sur.localhost"))
 }
 fn local_blob(url:&str)->bool{
  let Some(id)=url.strip_prefix("blob:http://sur.localhost/")else{return false};
@@ -60,7 +62,7 @@ fn main(){
 mod factory_tests{
  use super::*;
  #[test]fn path_policy(){assert_eq!(path("/").as_deref(),Some("index.html"));assert_eq!(path("/index.html").as_deref(),Some("index.html"));for bad in ["/../x","/%2e%2e/x","/a%5cb","/C:%5cx","//x","/%00x","/a%252ex","/a//b","/a/b"]{assert!(path(bad).is_none(),"{bad}");}}
- #[test]fn origin_policy(){assert!(origin(&"http://sur.localhost/index.html".parse().unwrap()));for bad in ["http://tauri.localhost/","http://sur.localhost.evil.invalid/","sur://evil.invalid/","sur://localhost:88/","http://a@sur.localhost/","https://sur.localhost/"]{assert!(!origin(&bad.parse().unwrap()),"{bad}")}}
+ #[test]fn origin_policy(){assert!(origin(&"http://sur.localhost/index.html".parse().unwrap()));assert!(origin(&"sur://localhost/index.html".parse().unwrap()));for bad in ["http://tauri.localhost/","http://sur.localhost.evil.invalid/","sur://evil.invalid/","sur://localhost:88/","http://a@sur.localhost/","https://sur.localhost/"]{assert!(!origin(&bad.parse().unwrap()),"{bad}")}}
  #[test]fn blob_policy(){assert!(local_blob("blob:http://sur.localhost/01234567-abcd-1234-abcd-0123456789ab"));for bad in ["blob:https://evil.invalid/01234567-abcd-1234-abcd-0123456789ab","blob:http://sur.localhost.evil.invalid/01234567-abcd-1234-abcd-0123456789ab","blob:http://sur.localhost/../x","blob:null/x"]{assert!(!local_blob(bad))}}
  #[test]fn embedded_policy(){for good in ["index.html","app.js","course-package.js","EXAMPLE_COMPLETE_COURSE.json","EXAMPLE_BATCH_B001.jsonl","architect-store.js","study-engine.js","icon.svg"]{assert!(asset(good).is_some())}for bad in ["../README.md","sw.js","C715.json","C:/Windows/system.ini","state.json","sur/slots/current/index.html","android-preview/native-save.js"]{assert!(asset(bad).is_none(),"{bad}")}}
 }
