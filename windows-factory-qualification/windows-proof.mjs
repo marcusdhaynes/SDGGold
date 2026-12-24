@@ -13,8 +13,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const poll=async(fn,ms=45000)=>{const end=Date.now()+ms;let last;do{try{const v=await fn();if(v)return v}catch(e){last=e}await sleep(250)}while(Date.now()<end);throw Error('wait expired '+(last?.message||''));};
 const target=await poll(async()=>{let a=await (await fetch('http://127.0.0.1:'+PORT+'/json/list')).json();return a.find(x=>x.url==='http://sur.localhost/index.html'&&x.webSocketDebuggerUrl)});
 const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true});});
-let id=0,pending=new Map();
-ws.addEventListener('message',e=>{let m=JSON.parse(e.data);if(!pending.has(m.id))return;let {ok,no}=pending.get(m.id);pending.delete(m.id);m.error?no(Error(JSON.stringify(m.error))):ok(m.result);});
+let id=0,pending=new Map();const diagnostics=[];
+ws.addEventListener('message',e=>{let m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')diagnostics.push({kind:'exception',text:m.params.exceptionDetails?.exception?.description||m.params.exceptionDetails?.text});if(m.method==='Log.entryAdded')diagnostics.push({kind:'log',text:m.params.entry?.text});if(!pending.has(m.id))return;let {ok,no}=pending.get(m.id);pending.delete(m.id);m.error?no(Error(JSON.stringify(m.error))):ok(m.result);});
 async function call(method,params={}){let n=++id;return await Promise.race([new Promise((ok,no)=>{pending.set(n,{ok,no});ws.send(JSON.stringify({id:n,method,params}));}),sleep(15000).then(()=>{throw Error('CDP timeout '+method)})]);}
 async function evalUI(expression){let r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;}
 const visible="e=>!!e&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&!e.closest('[aria-hidden=true]')";
@@ -26,8 +26,16 @@ const snap=async name=>writeFile(join(out,name),Buffer.from((await call('Page.ca
 const waitText=async(selector,text)=>poll(()=>evalUI("("+select(selector)+")?.textContent.includes("+JSON.stringify(text)+")"));
 await mkdir(out,{recursive:true});
 try{
- await call('Page.enable');await call('DOM.enable');
- await poll(()=>evalUI("document.readyState==='complete'&&!!window.SDGGoldState&&!!document.querySelector('.node')"));
+ await call('Page.enable');await call('DOM.enable');await call('Runtime.enable');await call('Log.enable');
+ try { await poll(()=>evalUI("document.readyState==='complete'&&!!window.SDGGoldState&&!!document.querySelector('.node')"),10000); }
+ catch {
+  await call('Page.reload',{ignoreCache:true});
+  try { await poll(()=>evalUI("document.readyState==='complete'&&!!window.SDGGoldState&&!!document.querySelector('.node')"),20000); }
+  catch(e) {
+   console.log('Native boot diagnostic',await evalUI("({url:location.href,ready:document.readyState,root:!!document.querySelector('#app'),nodes:document.querySelectorAll('.node').length,engine:typeof window.SDGStudyEngine,state:typeof window.SDGGoldState,graph:typeof window.SDGGraphLayout,scripts:Array.from(document.scripts).map(s=>s.src),text:document.body?.innerText.slice(0,500)})"));
+   console.log('Boot exceptions',JSON.stringify(diagnostics.map(d=>({kind:d.kind,text:String(d.text).slice(0,300)})).slice(-20)));await snap('boot-failed.png');throw e;
+  }
+ }
  assert.equal(await evalUI("location.origin"),'http://sur.localhost');
  assert.equal(await evalUI("window.isSecureContext"),true);
  assert.equal(await evalUI("typeof window.__SDG_BUILD"),'undefined');assert.equal(await evalUI("typeof window.SDGShell"),'undefined');
