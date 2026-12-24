@@ -1,4 +1,4 @@
-name: SDGGold held debug fixture only retry
+name: SDGGold held debug fixture normal lifecycle writeback
 on:
   push:
     branches: [verify/sdggold-held-native-passive]
