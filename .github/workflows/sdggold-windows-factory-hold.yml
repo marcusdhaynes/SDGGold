@@ -1,0 +1,156 @@
+name: SDGGold exact Windows offline factory release HOLD (read only)
+on:
+  push:
+    branches: [verify/sdggold-windows-factory-release-hold]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: marcusdhaynes/SDGGold
+      SOURCE: 77d30a5b3ab0a843faff0cae7164da3c5be494c1
+      ORIGINAL: 866bd2cf76f7724322e6aeaca70b9e4c9480c4f0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact original source untouched, literal reviewed public asset allowlist and offline policy
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor $env:ORIGINAL $env:SOURCE
+          if ($LASTEXITCODE) { throw 'original ancestry mismatch' }
+          git merge-base --is-ancestor $env:SOURCE HEAD
+          if ($LASTEXITCODE) { throw 'candidate ancestry mismatch' }
+          $diff=@(git diff --name-only $env:SOURCE HEAD | Sort-Object)
+          $expect=@('.github/workflows/sdggold-windows-factory-hold.yml','windows-factory-qualification/PUBLICATION-HOLD.md') | Sort-Object
+          if (Compare-Object $diff $expect) { throw 'unexpected audit changes' }
+          $changed=@(git diff --name-only $env:ORIGINAL $env:SOURCE)
+          if ($changed | Where-Object { $_ -ne '.github/workflows/sdggold-windows-offline-factory.yml' -and !($_.StartsWith('windows-factory-qualification/')) }) { throw 'original app modified' }
+          @'
+          import json,pathlib,re,subprocess,hashlib,urllib.request,os
+          root=pathlib.Path('.'); q=root/'windows-factory-qualification'
+          expected=["index.html","styles.css","graph-tracks.css","graph-layout.js","layout-controls.css","tree-gestures.js","architect.css","settings.css","app.js","study-engine.js","progress-sync.js","somniel-login.js","course-package.js","architect-store.js","course-cloud.js","studio-copy-kit.js","course-studio.js","settings-reference.js","settings-ui.js","settings-panel.html","architect-panel.html","CHATGPT_COURSE_TEMPLATE.md","EXAMPLE_COMPLETE_COURSE.json","EXAMPLE_BATCH_B001.jsonl","EXAMPLE_BATCH_B002.jsonl","EXAMPLE_BATCH_B003.jsonl","COURSE_PACKAGE_SCHEMA.json","icon.svg","manifest.webmanifest","tts.js"]
+          paths=json.loads((q/'public-allowlist.json').read_text()); assert paths==expected
+          build=(q/'src-tauri/build.rs').read_text()
+          assert json.loads('['+re.search(r'let names=\[(.*?)\];',build).group(1)+']')==expected
+          assert not any("c715" in p.lower() or p=="sw.js" or '/' in p for p in paths)
+          native=(q/'src-tauri/src/main.rs').read_text(); toml=(q/'src-tauri/Cargo.toml').read_text(); config=json.loads((q/'src-tauri/tauri.conf.json').read_text())
+          assert config['identifier']=='com.somniel.sdggold' and config['bundle']['active']==False
+          assert config['build']['frontendDist']=='../src'
+          assert set(re.findall(r'(?m)^([\w-]+)=\{version=',toml))=={'tauri','tauri-build'}
+          assert not any(x in native.lower() for x in ('mod sur;','sur::','ureq::','p256::','somniel-sur-2026-1','stable.json','github.io/','invoke_handler'))
+          assert "script-src 'self'" in native and "connect-src 'self'" in native and "worker-src 'none'" in native
+          assert 'NewWindowResponse::Deny' in native and 'match asset(&p)' in native and 'local_blob(url.as_str())' in native and '!destination.exists()' in native
+          assert 'fs::read' not in native and 'std::net' not in native
+          base='https://marcusdhaynes.github.io/SDGGold/'
+          def read(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'SDGGold-public-source-independent-audit/1.0'})
+              with urllib.request.urlopen(req,timeout=20) as r:
+                  assert r.geturl()==url
+                  return r.read()
+          manifest=json.loads(read(base+'update-manifest.json'));assert manifest['version']==os.environ['ORIGINAL']
+          for p in paths:
+              original=subprocess.check_output(['git','show',os.environ['ORIGINAL']+':'+p])
+              actual=(root/p).read_bytes()
+              # Windows checkout may translate line endings; source qualification and actual embedded bytes are LF.
+              assert actual==original and read(base+p)==original,p
+          print('PASS exact original and currently live 30 public allowlist files, no private package/worker/shared legacy pin/remote updater, offline CSP and local asset protocol.')
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'public source/policy gate failed' }
+      - name: Original positive runtime and source logs; immutable exact artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work="$env:RUNNER_TEMP/hold"
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          function Get-Api($endpoint) {
+            $j=gh api $endpoint
+            if ($LASTEXITCODE) { throw "API failed $endpoint" }
+            return ($j | ConvertFrom-Json)
+          }
+          $run=Get-Api "repos/$env:REPO/actions/runs/51555231897"
+          if ($run.id -ne 51555231897 -or $run.head_sha -ne $env:SOURCE -or $run.head_branch -ne 'verify/sdggold-windows-offline-factory' -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw 'qualification source/status mismatch' }
+          foreach ($jid in 159336695425,159336696025) {
+            $job=Get-Api "repos/$env:REPO/actions/jobs/$jid"
+            if ($job.run_id -ne 51555231897 -or $job.conclusion -ne 'success' -or $job.status -ne 'completed') { throw 'qualification job mismatch' }
+            $local="$work/job-$jid.txt"
+            cmd.exe /d /s /c "gh api --allow-escape-sequences repos/$env:REPO/actions/jobs/$jid/logs > `"$local`""
+            if ($LASTEXITCODE) { throw 'job logs fetch failed' }
+          }
+          $native=Get-Content "$work/job-159336695425.txt" -Raw
+          foreach ($line in @('PASS 30 exact public file bytes embedded; no service worker or private course entry in allowlist','PASS immutable public example bytes, no SW/native updater/state/private fixture route; CSP denies external connect','PASS actual user file input, deterministic validation and actual exported JSON deep-equal public source; source_sha256=28a1bbeb2030d52513222970ba15c1041032836f7d08c291a2337173a0d39017 export_sha256=5aa770dff20814c8da6f8fc26b1091d683b709e0cc99bdf343056e947cf14967','PASS true prerequisite lock before/after partial progress, wrong answer cannot advance, correct Learn checkpoint advances exactly one, saved concept and sidebar preference','PASS real native reopen: IndexedDB course and Studio import retained, exact root checkpoint/bookmark + sidebar preference persisted','PASS exact native offline course import/validation/export/learning/reopen; public synthetic fixture only, no account actions.','App + all installed WebView2 executable paths have all outbound firewall traffic blocked. Local CDP is a loopback-only inbound listener.','signature=NotSigned','sha256=9c51e48c992bad87c3b119c95190aae2c01fb2a2950d1a7615aff8c09ff42350')) {
+            if ($native -notmatch ('(?m)^[0-9-]+T[0-9:.]+Z '+[regex]::Escape($line)+'\r?$')) { throw "Actual native output missing $line" }
+          }
+          $src=Get-Content "$work/job-159336696025.txt" -Raw
+          if ($src -notmatch '(?m)^[0-9-]+T[0-9:.]+Z PASS 30 allowlisted public files exact to current canonical live source' -or $src -notmatch '(?m)^[0-9-]+T[0-9:.]+Z # pass 72') { throw 'source/live and existing test evidence missing' }
+          $specs=@(
+            @{id=17756175452; name='held-sdggold-windows-x64-unsigned-factory'; size=1424092; digest='2b8688222624c3526e4e44bc83d111d5b696a6fff3d1db0cd558d2480c99a45f'; stem='app'},
+            @{id=17756095671; name='sdggold-windows-evidence'; size=1619390; digest='3b8fabf875c82e65e1a0e795e3010312bc5a3c925da4d2b39114464a99ffbf2c'; stem='evidence'}
+          )
+          foreach ($s in $specs) {
+            $m=Get-Api "repos/$env:REPO/actions/artifacts/$($s.id)"
+            if ($m.id -ne $s.id -or $m.name -ne $s.name -or $m.size_in_bytes -ne $s.size -or $m.digest -ne ('sha256:'+$s.digest) -or $m.expired -or $m.workflow_run.id -ne 51555231897 -or $m.workflow_run.head_sha -ne $env:SOURCE) { throw 'artifact metadata mismatch' }
+            $zip="$work/$($s.stem).zip"
+            cmd.exe /d /s /c "gh api repos/$env:REPO/actions/artifacts/$($s.id)/zip > `"$zip`""
+            if ($LASTEXITCODE -or (Get-Item $zip).Length -ne $s.size -or (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $s.digest) { throw 'artifact ZIP mismatch' }
+            "PASS exact $($s.stem) ZIP $($s.digest)"
+          }
+      - name: Inspect raw PE, exact embedded assets and synthetic-only evidence without rebuilding
+        shell: pwsh
+        run: |
+          $env:AUDIT_WORK="$env:RUNNER_TEMP/hold"
+          @'
+          import hashlib,os,pathlib,struct,zipfile,json
+          w=pathlib.Path(os.environ['AUDIT_WORK']); root=pathlib.Path('.')
+          name='SDGGold-windows-x64-unsigned-portable.exe'
+          expected='9c51e48c992bad87c3b119c95190aae2c01fb2a2950d1a7615aff8c09ff42350'
+          with zipfile.ZipFile(w/'app.zip') as z:
+              assert z.namelist()==[name] and z.getinfo(name).file_size==3528704
+              b=z.read(name)
+          assert len(b)==3528704 and hashlib.sha256(b).hexdigest()==expected and b[:2]==b'MZ'
+          pe=struct.unpack_from('<I',b,60)[0]
+          assert b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664
+          assert struct.unpack_from('<H',b,pe+24)[0]==0x20b and struct.unpack_from('<II',b,pe+24+112+8*4)==(0,0)
+          paths=json.loads((root/'windows-factory-qualification/public-allowlist.json').read_text())
+          assert len(paths)==30
+          for p in paths: assert (root/p).read_bytes() in b,p
+          with zipfile.ZipFile(w/'evidence.zip') as z:
+              pngs={'initial.png','validated-studio.png','checkpoint.png','reopened-progress.png','reopened-studio.png'}
+              exported='downloads/SDGGold_understanding-fair-investigations.json'
+              assert set(x.filename for x in z.infolist() if not x.is_dir())==pngs|{'exact-identity.txt',exported},z.namelist()
+              assert all(x.filename=='downloads/' for x in z.infolist() if x.is_dir())
+              actual=dict(line.split('=',1) for line in z.read('exact-identity.txt').decode('utf-8-sig').splitlines())
+              assert actual=={'source':os.environ['SOURCE'],'original':os.environ['ORIGINAL'],'sha256':expected,'bytes':'3528704','architecture':'PE x64','signature':'NotSigned'},actual
+              for p in pngs: assert z.read(p).startswith(b'\x89PNG\r\n\x1a\n')
+              source=(root/'EXAMPLE_COMPLETE_COURSE.json').read_bytes(); output=z.read(exported)
+              assert hashlib.sha256(source).hexdigest()=='28a1bbeb2030d52513222970ba15c1041032836f7d08c291a2337173a0d39017'
+              assert hashlib.sha256(output).hexdigest()=='5aa770dff20814c8da6f8fc26b1091d683b709e0cc99bdf343056e947cf14967'
+              course=json.loads(source); assert course['course']['course_id']=='understanding-fair-investigations' and len(course['nodes'])==10
+              assert json.loads(output)==course
+          (w/name).write_bytes(b)
+          print('PASS exact PE32+ x64, unsigned certificate table, all 30 original embedded public asset bodies, synthetic original and actual export structurally identical, runtime evidence identity and five screenshots, 3528704 bytes',expected)
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'exact artifact inspect failed' }
+          $exe="$env:AUDIT_WORK/SDGGold-windows-x64-unsigned-portable.exe"
+          $sig=(Get-AuthenticodeSignature $exe).Status
+          if ($sig -ne 'NotSigned') { throw "Unexpected Authenticode $sig" }
+          "PASS independent actual EXE Authenticode=$sig"
+      - name: Read-only unique version gate
+        shell: pwsh
+        run: |
+          $tag='windows-factory-v1.0.0-77d30a5'
+          foreach ($endpoint in "repos/$env:REPO/git/ref/tags/$tag","repos/$env:REPO/releases/tags/$tag") {
+            $r=gh api $endpoint 2>&1
+            if ($LASTEXITCODE -eq 0) { throw 'Proposed tag or release already exists' }
+            if (($r|Out-String) -notmatch 'HTTP 404') { throw "Uncertain unique tag result $endpoint" }
+          }
+          $pages=gh api --paginate --slurp "repos/$env:REPO/releases?per_page=100"
+          if ($LASTEXITCODE) { throw 'release enumeration failed' }
+          $pageArrays=$pages | ConvertFrom-Json
+          foreach ($page in $pageArrays) { foreach ($r in $page) { if ($r.tag_name -eq $tag) { throw 'Proposed release (including draft) exists' } } }
+          'PASS held direct Windows unsigned offline-only factory exact verified; no release/tag write or updater claim.'
