@@ -37,7 +37,7 @@ public class HeldFactoryTest {
   Files.write(new File(c.getFilesDir(),"web-current.txt").toPath(),"abcd1234".getBytes(StandardCharsets.UTF_8));
   File shell=new File(c.getCacheDir(),"shell");assertTrue(shell.mkdirs()||shell.isDirectory());
   Files.write(new File(shell,"SDGGold-Android.apk").toPath(),new byte[]{1,2,3});
-  String test="typeof window.SDGShell==='undefined' && !window.__SDG_SHELL_UPDATE && document.title!=='LEGACY-UNSIGNED-SENTINEL' && location.origin==='https://appassets.androidplatform.net'";
+  String test="typeof window.SDGShell==='undefined' && !window.__SDG_SHELL_UPDATE && document.title!=='LEGACY-UNSIGNED-SENTINEL' && location.origin==='https://appassets.androidplatform.net' && location.pathname==='/factory-v2/index.html'";
   try(ActivityScenario<MainActivity> a=ActivityScenario.launch(MainActivity.class)){
    ready(a);assertEquals("true",eval(a,test));
    assertEquals("true",eval(a,"(()=>{const b=document.querySelector('.node');b.click();return document.querySelector('#panelLayer').classList.contains('open');})()"));
@@ -48,6 +48,6 @@ public class HeldFactoryTest {
    assertEquals("true",eval(b,"(()=>{localStorage.removeItem('sdg-held-fixture');return localStorage.getItem('sdg-held-fixture')===null;})()"));
   }
   assertTrue("Legacy bytes left untouched but never loaded",new File(legacy,"index.html").isFile());
-  assertFalse("No installer permission",c.getPackageManager().canRequestPackageInstalls());
+  assertEquals("No installer permission",android.content.pm.PackageManager.PERMISSION_DENIED,c.getPackageManager().checkPermission("android.permission.REQUEST_INSTALL_PACKAGES",c.getPackageName()));
  }
 }
