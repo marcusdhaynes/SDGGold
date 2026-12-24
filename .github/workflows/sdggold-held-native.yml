@@ -1,0 +1,120 @@
+name: SDGGold exact public APK and offline baseline
+on:
+  push:
+    branches: [verify/sdggold-held-native-passive]
+    paths: ['.github/workflows/sdggold-held-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact official APK metadata and source safety category gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/marcusdhaynes/SDGGold/releases/download/v0.1.183/
+          curl --fail --silent --show-error --location --retry 2 -o "$RUNNER_TEMP/official.apk" "${base}SDGGold-Android.apk"
+          curl --fail --silent --show-error --location --retry 2 -o "$RUNNER_TEMP/official.sha256" "${base}SDGGold-Android.apk.sha256"
+          expected=$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/official.sha256")
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          echo "$expected  $RUNNER_TEMP/official.apk" | sha256sum -c -
+          echo "Exact public APK SHA256 $expected"
+          echo "Exact public APK bytes $(stat -c %s "$RUNNER_TEMP/official.apk")"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/official.apk" > "$RUNNER_TEMP/apk-certs"
+          grep -E 'certificate SHA-256 digest:|Verified using v[23] scheme' "$RUNNER_TEMP/apk-certs"
+          grep -Eq 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/apk-certs"
+          grep -Eq 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/apk-certs"
+          "$tools/aapt" dump badging "$RUNNER_TEMP/official.apk" > "$RUNNER_TEMP/apk-badging"
+          grep -F "package: name='com.somniel.sdggold.android' versionCode='183'" "$RUNNER_TEMP/apk-badging"
+          ! grep -q application-debuggable "$RUNNER_TEMP/apk-badging"
+          python3 - "$RUNNER_TEMP/official.apk" <<'PY'
+          import re,sys,pathlib,subprocess,zipfile
+          checks={'developer credential literal':rb'AI' + rb'za[A-Za-z0-9_-]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----','credential assignment':rb'(?:api[_-]?key|client[_-]?secret)\s*["\x27]?\s*[:=]\s*["\x27][a-zA-Z0-9_+/=-]{20,}','sensitive account data signal':rb'(?:password|account[_-]?number|routing[_-]?number)\s*["\x27]?\s*[:=]\s*["\x27][a-zA-Z0-9_+/=-]{12,}'}
+          def found(b): return {name for name,pat in checks.items() if re.search(pat,b,re.I)}
+          a=set(); s=set()
+          for raw in subprocess.check_output(['git','ls-files','-z']).split(b'\0'):
+              if not raw: continue
+              p=pathlib.Path(raw.decode())
+              if p.is_file() and p.stat().st_size<64000000 and (p.suffix in ('.html','.js','.json','.jsonl','.java','.xml','.ts','.css') or p.name.startswith('.env')):
+                  s|=found(p.read_bytes())
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for i in z.infolist():
+                  if not i.is_dir():
+                      if i.file_size>128000000: raise SystemExit('HOLD: oversized unscanned entry')
+                      a|=found(z.read(i))
+          print('Source security categories:', ', '.join(sorted(s)) or 'none (not proof of absence)')
+          print('APK security categories:', ', '.join(sorted(a)) or 'none (not proof of absence)')
+          if a or s: raise SystemExit('HOLD: credential/account signal; no install or rebuild')
+          PY
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare exact offline activity check (no real account, order or portal)
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/offline.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          pkg=com.somniel.sdggold.android
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          for i in {1..12}; do
+            adb shell dumpsys connectivity > "$RUNNER_TEMP/network.txt"
+            grep -Eiq 'Active default network: (none|null)' "$RUNNER_TEMP/network.txt" && break
+            sleep 2
+          done
+          grep -Eiq 'Active default network: (none|null)' "$RUNNER_TEMP/network.txt"
+          adb install "$RUNNER_TEMP/official.apk" | grep -x Success
+          activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | tail -1)
+          [[ "$activity" == "$pkg/"* ]]
+          for phase in first relaunch; do
+            adb shell am start -W -n "$activity" | grep -i 'Status: ok'
+            ready=false
+            for i in {1..15}; do
+              adb shell uiautomator dump /sdcard/sdg-ui.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/sdg-ui.xml "$RUNNER_TEMP/sdg-ui.xml" >/dev/null 2>&1 || true
+              adb shell dumpsys activity activities > "$RUNNER_TEMP/activity"
+              if grep -E 'mResumedActivity|topResumedActivity' "$RUNNER_TEMP/activity" | grep -F "$pkg" >/dev/null && python3 - "$RUNNER_TEMP/sdg-ui.xml" "$pkg" <<'PY'
+          import sys,xml.etree.ElementTree as E
+          try: root=E.parse(sys.argv[1])
+          except: sys.exit(1)
+          labels=set()
+          for node in root.iter('node'):
+              if node.get('package')!=sys.argv[2] or node.get('class')!='android.webkit.WebView': continue
+              for n in node.iter('node'):
+                  if n.get('text','').strip() or n.get('content-desc','').strip():
+                      labels.add((n.get('text',''),n.get('content-desc','')))
+          print('Offline WebView label count (values suppressed):',len(labels))
+          sys.exit(0 if len(labels)>=2 else 1)
+          PY
+              then ready=true; break; fi
+              sleep 2
+            done
+            test "$ready" = true
+            adb shell am force-stop "$pkg"
+            echo "PASS exact offline $phase"
+          done
+          SH
+      - name: Exact public APK install and offline relaunch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/offline.sh"
