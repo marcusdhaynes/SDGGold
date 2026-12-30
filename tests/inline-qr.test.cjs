@@ -1,14 +1,16 @@
 /* Inline one-QR proof for the SDGGold Somniel Login adapter.
    Loads somniel-login.js against a minimal fake DOM, mocked canonical
    modules (panel/identity/account/one-qr) and mocked embed fetch, and
-   verifies: window-capture intercept beats the panel popup, unchecked /
-   other providers are untouched, QR renders + updates in place, expiry
-   restarts in place, 2FA password posts inline, uncheck/Escape/dialog
-   close cancel, and completion adopts the shared session with the
-   logged-in account shown and no reload. Rebased onto live main: the
-   owner-relay / direct-owner-consent path (OWNER_APP, shellagram_result,
-   relay PKCE, startProvider(b,event)) must survive for unchecked Telegram
-   and other providers; checked Telegram goes inline instead. */
+   verifies: window-capture intercept beats the panel popup,
+   authorization-unchecked / other providers are untouched, QR renders +
+   updates in place, expiry restarts in place, 2FA password posts inline,
+   authorization-uncheck/Escape/dialog close cancel, Stay Logged In is
+   forced checked with only its row hidden (authorization row visible),
+   and completion adopts the shared session with the logged-in account
+   shown and no reload. Rebased onto live main: the owner-relay /
+   direct-owner-consent path (OWNER_APP, shellagram_result, relay PKCE,
+   startProvider(b,event)) must survive for authorization-unchecked
+   Telegram and other providers; authorized Telegram goes inline. */
 const test = require("node:test"), assert = require("node:assert/strict"),
   fs = require("node:fs"), nodeCrypto = require("node:crypto");
 
@@ -122,9 +124,14 @@ function harness(fetchHandler, opts = {}) {
       calls.mountOpts = mountOpts;
       root.setAttribute("data-somniel-login", "v1");
       const pill = new El("div"); pill.id = "slLoggedIn"; pill.hidden = true;
-      const label = new El("label");
+      const label = new El("label"); label.className = "sl-keep-signed-in";
       const box = new El("input"); box.id = "keepSignedIn"; box.type = "checkbox";
       label.append(box);
+      const authLabel = new El("label");
+      authLabel.className = "sl-keep-signed-in sl-shellagram-consent";
+      authLabel.id = "shellagramOneQrRow";
+      const auth = new El("input"); auth.id = "connectShellagram"; auth.type = "checkbox";
+      authLabel.append(auth);
       const social = new El("div"); social.id = "socialLogin";
       const tg = new El("button"); tg.id = "oauth-telegram";
       tg.dataset.providerId = "telegram"; tg.disabled = true;
@@ -132,19 +139,20 @@ function harness(fetchHandler, opts = {}) {
       gg.dataset.providerId = "google"; gg.disabled = true;
       social.append(tg, gg);
       const st = new El("p"); st.id = "accountInlineStatus";
-      root.append(pill, label, social, st);
+      root.append(pill, label, authLabel, social, st);
       /* Canonical panel behaviour: root capture intercept -> popup. */
       root.addEventListener("click", e => {
         const b = e.target.closest && e.target.closest("#oauth-telegram");
         if (!b || b.disabled) return;
-        if (!root.querySelector("#keepSignedIn").checked) return;
+        if (!root.querySelector("#connectShellagram").checked) return;
         e.preventDefault(); e.stopImmediatePropagation();
         calls.popup += 1;
       }, true);
       return { shellagramConsent: { takeIntent(provider, event) {
         calls.takeIntent.push(provider);
-        /* Panel intent mirrors the Stay Logged In checkbox. */
-        return !!root.querySelector("#keepSignedIn").checked;
+        /* Panel takeIntent stays false: authorized Telegram is
+           intercepted by the panel/adapter, never a host owner flow. */
+        return false;
       } } };
     },
     showSomnielSignIn() {},
@@ -268,22 +276,28 @@ async function opened(fetchHandler, opts) {
   const root = h.root();
   assert.ok(root, "login root mounted");
   return { h, root, box: root.querySelector("#keepSignedIn"),
+    auth: root.querySelector("#connectShellagram"),
     tg: root.querySelector("#oauth-telegram"), gg: root.querySelector("#oauth-google") };
 }
 const beginOk = () => ({ status: 202, data: { flowId: "f1", csrf: "c1",
   expiresAt: Date.now() + 120000 } });
 
-test("checked Telegram: inline QR, no popup, updates, completes to account pill", async () => {
+test("authorized Telegram: inline QR, no popup, updates, completes to account pill", async () => {
   const statuses = [
     { state: "pending", qrDataUrl: "data:image/png;base64,AAA" },
     { state: "pending", qrDataUrl: "data:image/png;base64,BBB" },
     { state: "complete", assertion: "aaa.bbb.ccc" }];
-  const { h, root, box, tg } = await opened(async path => {
+  const { h, root, box, auth, tg } = await opened(async path => {
     if (path === "begin") return beginOk();
     if (path === "status") return { status: 200, data: statuses.shift() || { state: "pending" } };
     return { status: 200, data: {} };
   });
-  box.checked = true;
+  assert.equal(auth.checked, false, "authorization default unchecked");
+  assert.equal(box.checked, true, "Stay forced checked in SDGGold");
+  assert.equal(box.parentNode.style.display, "none", "only Stay row hidden");
+  assert.notEqual(root.querySelector("#shellagramOneQrRow").style.display, "none",
+    "authorization row stays visible");
+  auth.checked = true;
   h.dispatch(tg, "click");
   await waitFor(() => h.calls.account, "account shown");
   assert.equal(h.calls.popup, 0, "canonical popup never opened");
@@ -316,13 +330,20 @@ test("checked Telegram: inline QR, no popup, updates, completes to account pill"
   assert.equal(tg.getAttribute("aria-expanded"), "false");
 });
 
-test("Stay Logged In hidden+checked by default; Google keeps canonical flow", async () => {
-  const { h, box, tg, gg } = await opened(async () => beginOk());
-  assert.equal(box.checked, true, "checked by default");
-  assert.equal(box.style.display, "none", "invisible");
+test("authorization-unchecked Telegram (Stay forced) and Google keep canonical flow, no embed calls", async () => {
+  const { h, box, auth, tg, gg } = await opened(async () => beginOk());
+  assert.equal(auth.checked, false);
+  assert.equal(box.checked, true, "Stay forced checked");
+  h.dispatch(tg, "click");
+  await sleep(60);
+  assert.equal(h.calls.popup, 0);
+  assert.equal(h.calls.fetch.length, 0, "no embed fetch when authorization unchecked");
+  assert.ok(h.calls.assign.some(u => u.includes("custom:telegram")), "normal Telegram OIDC as before");
+  assert.equal(h.localStorage.getItem("somniel.keepSignedIn.v1"), "1",
+    "Stay-only Telegram persists, no Shellagram");
 
   const second = await opened(async () => beginOk());
-  second.box.checked = true;
+  second.auth.checked = true;
   second.h.dispatch(second.gg, "click");
   await sleep(60);
   assert.equal(second.h.calls.fetch.length, 0, "no embed fetch for Google");
@@ -333,12 +354,12 @@ test("expiry restarts the QR in place while expanded", async () => {
   let begins = 0;
   const statuses = [{ state: "expired" },
     { state: "pending", qrDataUrl: "data:image/png;base64,NEW" }];
-  const { h, root, box, tg } = await opened(async path => {
+  const { h, root, box, auth, tg } = await opened(async path => {
     if (path === "begin") { begins += 1; return beginOk(); }
     if (path === "status") return { status: 200, data: statuses.shift() || { state: "pending", qrDataUrl: "data:image/png;base64,NEW" } };
     return { status: 200, data: {} };
   });
-  box.checked = true;
+  auth.checked = true;
   h.dispatch(tg, "click");
   await waitFor(() => begins === 2, "second begin after expiry");
   const region = root.querySelector("#sdggold-inline-qr");
@@ -346,15 +367,16 @@ test("expiry restarts the QR in place while expanded", async () => {
     "new QR shown");
   assert.equal(region.hidden, false, "still expanded");
   assert.equal(h.calls.popup, 0);
-  h.dispatch(box, "change", {}); /* cleanup: box still checked, no-op */
-  box.checked = false;
-  h.dispatch(box, "change", {});
-  await waitFor(() => h.calls.fetch.some(f => f.path === "cancel"), "cancel on uncheck");
+  h.dispatch(auth, "change", {}); /* cleanup: auth still checked, no-op */
+  auth.checked = false;
+  h.dispatch(auth, "change", {});
+  await waitFor(() => h.calls.fetch.some(f => f.path === "cancel"), "cancel on authorization uncheck");
+  assert.equal(box.checked, true, "Stay stays forced checked after cancel");
 });
 
 test("2FA password posts inline, clears input, then completes", async () => {
   let passwordPosted = false;
-  const { h, root, box, tg } = await opened(async (path, body) => {
+  const { h, root, box, auth, tg } = await opened(async (path, body) => {
     if (path === "begin") return beginOk();
     if (path === "password") {
       assert.equal(body.password, "hunter2");
@@ -365,7 +387,7 @@ test("2FA password posts inline, clears input, then completes", async () => {
       ? { state: "complete", assertion: "aaa.bbb.ccc" } : { state: "password" } };
     return { status: 200, data: {} };
   });
-  box.checked = true;
+  auth.checked = true;
   h.dispatch(tg, "click");
   const region = await waitFor(() => root.querySelector("#sdggold-inline-qr"), "region")
     .then(() => root.querySelector("#sdggold-inline-qr"));
@@ -381,12 +403,12 @@ test("2FA password posts inline, clears input, then completes", async () => {
 });
 
 test("dialog close cancels the flow", async () => {
-  const { h, root, box, tg } = await opened(async path => {
+  const { h, root, box, auth, tg } = await opened(async path => {
     if (path === "begin") return beginOk();
     if (path === "status") return { status: 200, data: { state: "pending", qrDataUrl: "data:image/png;base64,AAA" } };
     return { status: 200, data: {} };
   });
-  box.checked = true;
+  auth.checked = true;
   h.dispatch(tg, "click");
   await waitFor(() => h.calls.fetch.some(f => f.path === "status"), "polling");
   const dialog = h.document.querySelector("dialog");
@@ -408,8 +430,8 @@ test("Escape cancels when mounted inline (no dialog)", async () => {
   h.api().mountInto(host);
   await sleep(30);
   const root = h.root();
-  const box = root.querySelector("#keepSignedIn");
-  box.checked = true;
+  const auth = root.querySelector("#connectShellagram");
+  auth.checked = true;
   h.dispatch(root.querySelector("#oauth-telegram"), "click");
   await waitFor(() => h.calls.fetch.some(f => f.path === "status"), "polling");
   h.dispatch(h.document.body, "keydown", { key: "Escape" });
@@ -425,15 +447,15 @@ const CANONICAL = { location: {
   href: "https://marcusdhaynes.github.io/SDGGold/",
   origin: "https://marcusdhaynes.github.io", pathname: "/SDGGold/" } };
 
-test("live owner-relay survives: checked Google relay, checked Telegram inline", async () => {
+test("live owner-relay survives: Google relay, authorized Telegram inline", async () => {
   const src = fs.readFileSync("somniel-login.js", "utf8");
   for (const marker of ["OWNER_APP", "direct-owner-consent", "shellagram_result",
       "startProvider(b,event)", "sdggold_oauth", "one-qr/embed/"])
     assert.ok(src.includes(marker), "live marker present: " + marker);
 
-  /* Checked Google on the canonical origin: owner relay, no embed. */
+  /* Google on the canonical origin: owner relay, no embed. */
   const b = await opened(async () => beginOk(), CANONICAL);
-  b.box.checked = true;
+  b.auth.checked = true;
   b.h.dispatch(b.gg, "click");
   await sleep(60);
   assert.equal(b.h.calls.fetch.length, 0, "no embed fetch for Google");
@@ -441,7 +463,7 @@ test("live owner-relay survives: checked Google relay, checked Telegram inline",
   assert.match(b.h.calls.assign[0], /provider=google/);
   assert.doesNotMatch(b.h.calls.assign[0], /owner_consent/);
 
-  /* Checked Telegram on the canonical origin: inline QR instead of
+  /* Authorized Telegram on the canonical origin: inline QR instead of
      owner/popup -- no relay assign, no owner capture, no popup. */
   const c = await opened(async path => {
     if (path === "begin") return beginOk();
@@ -449,7 +471,7 @@ test("live owner-relay survives: checked Google relay, checked Telegram inline",
       data: { state: "pending", qrDataUrl: "data:image/png;base64,AAA" } };
     return { status: 200, data: {} };
   }, CANONICAL);
-  c.box.checked = true;
+  c.auth.checked = true;
   c.h.dispatch(c.tg, "click");
   await waitFor(() => c.h.calls.fetch.some(f => f.path === "status"), "inline polling");
   assert.equal(c.h.calls.popup, 0, "no popup");
@@ -459,7 +481,7 @@ test("live owner-relay survives: checked Google relay, checked Telegram inline",
   assert.ok(c.root.querySelector("#sdggold-inline-qr"), "inline region shown");
   const begin = c.h.calls.fetch.find(f => f.path === "begin");
   assert.equal(begin.body.returnTo, "https://marcusdhaynes.github.io/SDGGold/");
-  c.box.checked = false;
-  c.h.dispatch(c.box, "change", {});
-  await waitFor(() => c.h.calls.fetch.some(f => f.path === "cancel"), "cancel on uncheck");
+  c.auth.checked = false;
+  c.h.dispatch(c.auth, "change", {});
+  await waitFor(() => c.h.calls.fetch.some(f => f.path === "cancel"), "cancel on authorization uncheck");
 });
