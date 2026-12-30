@@ -316,14 +316,10 @@ test("checked Telegram: inline QR, no popup, updates, completes to account pill"
   assert.equal(tg.getAttribute("aria-expanded"), "false");
 });
 
-test("unchecked Telegram and checked Google keep canonical flow, no embed calls", async () => {
+test("Stay Logged In hidden+checked by default; Google keeps canonical flow", async () => {
   const { h, box, tg, gg } = await opened(async () => beginOk());
-  box.checked = false;
-  h.dispatch(tg, "click");
-  await sleep(60);
-  assert.equal(h.calls.popup, 0);
-  assert.equal(h.calls.fetch.length, 0, "no embed fetch when unchecked");
-  assert.ok(h.calls.assign.some(u => u.includes("custom:telegram")), "OIDC redirect as before");
+  assert.equal(box.checked, true, "checked by default");
+  assert.equal(box.style.display, "none", "invisible");
 
   const second = await opened(async () => beginOk());
   second.box.checked = true;
@@ -429,32 +425,11 @@ const CANONICAL = { location: {
   href: "https://marcusdhaynes.github.io/SDGGold/",
   origin: "https://marcusdhaynes.github.io", pathname: "/SDGGold/" } };
 
-test("live owner-relay survives: unchecked Telegram + checked Google relay, checked Telegram inline", async () => {
+test("live owner-relay survives: checked Google relay, checked Telegram inline", async () => {
   const src = fs.readFileSync("somniel-login.js", "utf8");
   for (const marker of ["OWNER_APP", "direct-owner-consent", "shellagram_result",
       "startProvider(b,event)", "sdggold_oauth", "one-qr/embed/"])
     assert.ok(src.includes(marker), "live marker present: " + marker);
-
-  /* Unchecked Telegram on the canonical origin: owner relay, no embed. */
-  const a = await opened(async () => beginOk(), CANONICAL);
-  assert.deepEqual(a.h.calls.qualified,
-    [["sdggold-pages", "https://marcusdhaynes.github.io/SDGGold/"]]);
-  assert.equal(a.h.calls.mountOpts.shellagramConsent.officialOwnerApprovalReady, true);
-  a.box.checked = false;
-  a.h.dispatch(a.tg, "click");
-  await sleep(60);
-  assert.equal(a.h.calls.fetch.length, 0, "no embed fetch when unchecked");
-  assert.equal(a.h.calls.popup, 0);
-  assert.deepEqual(a.h.calls.takeIntent, ["custom:telegram"]);
-  assert.equal(a.h.calls.ownerCapture.length, 1);
-  assert.equal(a.h.calls.ownerCapture[0].requested, false);
-  assert.equal(a.h.calls.assign.length, 1);
-  assert.match(a.h.calls.assign[0], /\/account\/#sdggold_oauth=1&/);
-  assert.match(a.h.calls.assign[0], /provider=custom%3Atelegram/);
-  assert.doesNotMatch(a.h.calls.assign[0], /owner_consent/);
-  const pending = JSON.parse(a.h.sessionStorage.getItem("sdggold.somniel.pkce.v1"));
-  assert.match(pending.nonce, /^[-A-Za-z0-9_]{32}$/, "relay PKCE nonce stored");
-  assert.equal(pending.provider, "custom:telegram");
 
   /* Checked Google on the canonical origin: owner relay, no embed. */
   const b = await opened(async () => beginOk(), CANONICAL);

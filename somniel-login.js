@@ -66,7 +66,18 @@
     if (el) el.textContent = text || '';
   }
   function keepConsent() {
-    try { return localStorage.getItem('somniel.keepSignedIn.v1') === '1'; } catch (e) { return false; }
+    /* Stay Logged In is checked by default and invisible (SDGGold test). */
+    return true;
+  }
+  function hideKeep() {
+    var box = root && root.querySelector('#keepSignedIn');
+    if (!box) return;
+    box.checked = true;
+    var wrap = box.closest ? (box.closest('label') || box.parentElement) : box.parentElement;
+    if (wrap) wrap.style.display = 'none';
+    box.style.display = 'none';
+    var lab = root.querySelector('label[for="keepSignedIn"]');
+    if (lab) lab.style.display = 'none';
   }
   function emit() {
     var detail = { user: user ? { id: user.id, email: user.email || '' } : null };
@@ -149,6 +160,7 @@
     });
     var box = root.querySelector('#keepSignedIn');
     if (box) box.addEventListener('change', applyKeep);
+    hideKeep();
   }
   async function render() {
     if (!panel || !identity) { renderFallback(); return; }
@@ -158,8 +170,7 @@
       ownerControl=mounted?.shellagramConsent;
       wire();
     }
-    var box = root.querySelector('#keepSignedIn');
-    if (box) box.checked = keepConsent();
+    hideKeep();
     if (user) {
       var username = '';
       try { username = await accountMod.readUsername(identity, user.id); } catch (e) {}
@@ -172,6 +183,7 @@
       } catch (e) { /* fall through to sign-in view */ }
     }
     panel.showSomnielSignIn(root);
+    hideKeep();
     if (panel.applyProviderAvailability) panel.applyProviderAvailability(root, providers, busy);
   }
   /* ---- Inline one-QR (SDGGold only) ------------------------------------
@@ -261,7 +273,7 @@
     title.textContent = 'Scan with Telegram';
     var sub = document.createElement('p');
     sub.className = 'sdg-qr-sub';
-    sub.textContent = 'One QR code signs you in to Somniel and connects Shellagram.';
+    sub.textContent = "Go To Telegram App > Settings > Devices > Add Device, then scan Telegram's secure QR Code.";
     var img = document.createElement('img');
     img.className = 'sdg-qr-img';
     img.alt = 'Telegram sign-in QR code';
@@ -578,6 +590,7 @@
     }
     var btn = e.target.closest('#oauth-telegram');
     if (!btn || !root.contains(btn) || btn.disabled) return;
+    hideKeep();
     var box = root.querySelector('#keepSignedIn');
     if (!box || !box.checked || box.disabled) return;
     e.preventDefault();
