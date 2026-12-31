@@ -150,22 +150,12 @@
     var box = root.querySelector('#keepSignedIn');
     if (box) box.addEventListener('change', applyKeep);
   }
-  /* SDGGold: Stay Logged In is forced checked and its row hidden.
-     Only the Stay row is hidden -- the Shellagram authorization row
-     (#shellagramOneQrRow / #connectShellagram, which shares the
-     .sl-keep-signed-in class) must stay visible so the user can
-     authorize (or not) connecting Telegram messages to Shellagram.
-     Forcing the box here writes nothing: no session is created,
-     moved, or cleared by rendering. */
-  function hideKeep() {
-    var box = root && root.querySelector('#keepSignedIn');
-    if (!box) return;
-    box.checked = true;
-    var row = box.closest ? box.closest('label') : box.parentNode;
-    if (row && row.id !== 'shellagramOneQrRow') row.style.display = 'none';
-    var authRow = root.querySelector('#shellagramOneQrRow');
-    if (authRow) authRow.style.display = '';
-  }
+  /* SDGGold: the single Remember Me checkbox (#keepSignedIn) stays
+     visible. It combines Stay Logged In + Shellagram authorization:
+     checked + Telegram = inline one-QR Shellagram connect + persist;
+     checked + other = persist; unchecked = session-only, no
+     Shellagram. It pre-checks from the persisted keep flag (render
+     sets it from keepConsent()); rendering writes nothing. */
   async function render() {
     if (!panel || !identity) { renderFallback(); return; }
     ensureRoot();
@@ -176,7 +166,6 @@
     }
     var box = root.querySelector('#keepSignedIn');
     if (box) box.checked = keepConsent();
-    hideKeep();
     if (user) {
       var username = '';
       try { username = await accountMod.readUsername(identity, user.id); } catch (e) {}
@@ -192,20 +181,18 @@
     if (panel.applyProviderAvailability) panel.applyProviderAvailability(root, providers, busy);
   }
   /* ---- Inline one-QR (SDGGold only) ------------------------------------
-     Shellagram authorization checked (#connectShellagram) + Telegram
-     expands the panel downward in place and shows the single
-     Shellagram Telegram QR here: no popup, no new page, no second QR.
-     The canonical panel intercepts that same click in capture phase on
-     the login root and would open a popup, so this adapter intercepts
-     earlier, in capture phase on window, and only for #oauth-telegram
-     inside this app's login root with #connectShellagram checked.
-     Stay Logged In is forced checked/invisible in SDGGold (hideKeep),
-     so authorization-unchecked Telegram is the normal persisted
-     Telegram OIDC flow with no Shellagram; every other provider is
-     untouched and keeps the canonical flow exactly, including the
-     owner-relay / direct-owner-consent path below
+     Remember Me checked (#keepSignedIn) + Telegram expands the panel
+     downward in place and shows the single Shellagram Telegram QR
+     here: no popup, no new page, no second QR. The canonical panel
+     intercepts that same click in capture phase on the login root and
+     would open a popup, so this adapter intercepts earlier, in capture
+     phase on window, and only for #oauth-telegram inside this app's
+     login root with Remember Me checked. Unchecked Telegram is the
+     normal session-only Telegram OIDC flow with no Shellagram; every
+     other provider is untouched and keeps the canonical flow exactly,
+     including the owner-relay / direct-owner-consent path below
      (startProvider(b,event), shellagram_result, relay PKCE);
-     authorized Telegram goes inline instead of the owner/popup flow. */
+     Remember Me Telegram goes inline instead of the owner/popup flow. */
   var EMBED = 'https://shellagram.somniel.com/sso/one-qr/embed/';
   var QR_POLL_MS = 1200;
   var QR_MAX_RESTARTS = 5;
@@ -570,8 +557,7 @@
       if (qrEls) qrEls.region.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
-    hideKeep(); /* authorized Telegram forces Stay checked, persisted */
-    applyKeep();
+    applyKeep(); /* Remember Me checked: persist + Shellagram authorized */
     qr = { id: ++qrSeq, state: null, flowId: null, csrf: null, expiresAt: null,
       timer: null, restarts: 0, errors: 0, lastQr: null, cancelled: false, done: false };
     var els = ensureQrUi();
@@ -599,7 +585,7 @@
     }
     var btn = e.target.closest('#oauth-telegram');
     if (!btn || !root.contains(btn) || btn.disabled) return;
-    var auth = root.querySelector('#connectShellagram');
+    var auth = root.querySelector('#keepSignedIn');
     if (!auth || !auth.checked || auth.disabled) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -607,8 +593,7 @@
     startInlineQr();
   }, true);
   window.addEventListener('change', function (e) {
-    if (!qr || !root || !e.target ||
-        (e.target.id !== 'connectShellagram' && e.target.id !== 'keepSignedIn')) return;
+    if (!qr || !root || !e.target || e.target.id !== 'keepSignedIn') return;
     if (!root.contains(e.target) || e.target.checked) return;
     cancelInlineQr();
   }, true);
