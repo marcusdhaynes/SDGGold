@@ -59,7 +59,7 @@
 
   function encode(bytes) {
     return btoa(String.fromCharCode.apply(null, Array.from(bytes)))
-      .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function status(text) {
     var el = root && root.querySelector('#accountInlineStatus');
