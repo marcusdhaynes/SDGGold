@@ -382,7 +382,7 @@
       return;
     }
     flow.restarts += 1;
-    flow.errors = 0;
+    flow.errors = 0; flow.passwordSubmitted = false;
     flow.flowId = null; flow.csrf = null; flow.lastQr = null;
     if (qrEls) { qrEls.pwForm.hidden = true; qrEls.img.hidden = false; }
     qrStatus(text || 'Refreshing QR code…');
@@ -451,6 +451,7 @@
     var state = String(data.state || '').toLowerCase();
     if (data.assertion) { finishQr(flow, data.assertion); return; }
     if (state === 'password' || state === 'password_required' || state === '2fa') {
+      flow.passwordSubmitted = false;
       if (qrEls && qrEls.pwForm.hidden) {
         qrEls.pwForm.hidden = false;
         qrEls.img.hidden = true;
@@ -466,6 +467,14 @@
       return;
     }
     if (qrExpired(flow, data)) { restartQr(flow); return; }
+    if (flow.passwordSubmitted) {
+      // 2FA submitted: server is verifying. Never re-show the QR here;
+      // that reads as looping back to the start.
+      if (qrEls) { qrEls.pwForm.hidden = true; qrEls.img.hidden = true; }
+      qrStatus('Verifying…');
+      scheduleQrPoll(flow);
+      return;
+    }
     if (qrEls) {
       qrEls.pwForm.hidden = true;
       if (typeof data.qrDataUrl === 'string' &&
@@ -485,6 +494,8 @@
     var password = qrEls.pwInput.value;
     if (!password) return;
     qrEls.pwBtn.disabled = true;
+    flow.passwordSubmitted = true;
+    if (qrEls.img) qrEls.img.hidden = true;
     qrStatus('Verifying…');
     try {
       var res = await embedPost('password',
@@ -492,6 +503,7 @@
       qrEls.pwInput.value = '';
       if (!qrAlive(flow)) return;
       if (!res.ok) {
+        flow.passwordSubmitted = false;
         qrStatus('That password was not accepted. Try again.');
         try { qrEls.pwInput.focus(); } catch (e) {}
         return;
