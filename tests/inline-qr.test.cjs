@@ -4,8 +4,8 @@
    verifies: window-capture intercept beats the panel popup,
    authorization-unchecked / other providers are untouched, QR renders +
    updates in place, expiry restarts in place, 2FA password posts inline,
-   authorization-uncheck/Escape/dialog close cancel, Stay Logged In is
-   forced checked with only its row hidden (authorization row visible),
+   Remember-Me-uncheck/Escape/dialog close cancel, the single
+   Remember Me checkbox is visible and pre-checks from the keep flag,
    and completion adopts the shared session with the logged-in account
    shown and no reload. Rebased onto live main: the owner-relay /
    direct-owner-consent path (OWNER_APP, shellagram_result, relay PKCE,
@@ -126,12 +126,7 @@ function harness(fetchHandler, opts = {}) {
       const pill = new El("div"); pill.id = "slLoggedIn"; pill.hidden = true;
       const label = new El("label"); label.className = "sl-keep-signed-in";
       const box = new El("input"); box.id = "keepSignedIn"; box.type = "checkbox";
-      label.append(box);
-      const authLabel = new El("label");
-      authLabel.className = "sl-keep-signed-in sl-shellagram-consent";
-      authLabel.id = "shellagramOneQrRow";
-      const auth = new El("input"); auth.id = "connectShellagram"; auth.type = "checkbox";
-      authLabel.append(auth);
+      label.append(box); label._text = " Remember Me";
       const social = new El("div"); social.id = "socialLogin";
       const tg = new El("button"); tg.id = "oauth-telegram";
       tg.dataset.providerId = "telegram"; tg.disabled = true;
@@ -139,12 +134,12 @@ function harness(fetchHandler, opts = {}) {
       gg.dataset.providerId = "google"; gg.disabled = true;
       social.append(tg, gg);
       const st = new El("p"); st.id = "accountInlineStatus";
-      root.append(pill, label, authLabel, social, st);
+      root.append(pill, label, social, st);
       /* Canonical panel behaviour: root capture intercept -> popup. */
       root.addEventListener("click", e => {
         const b = e.target.closest && e.target.closest("#oauth-telegram");
         if (!b || b.disabled) return;
-        if (!root.querySelector("#connectShellagram").checked) return;
+        if (!root.querySelector("#keepSignedIn").checked) return;
         e.preventDefault(); e.stopImmediatePropagation();
         calls.popup += 1;
       }, true);
@@ -276,7 +271,7 @@ async function opened(fetchHandler, opts) {
   const root = h.root();
   assert.ok(root, "login root mounted");
   return { h, root, box: root.querySelector("#keepSignedIn"),
-    auth: root.querySelector("#connectShellagram"),
+    auth: root.querySelector("#keepSignedIn"),
     tg: root.querySelector("#oauth-telegram"), gg: root.querySelector("#oauth-google") };
 }
 const beginOk = () => ({ status: 202, data: { flowId: "f1", csrf: "c1",
@@ -292,11 +287,10 @@ test("authorized Telegram: inline QR, no popup, updates, completes to account pi
     if (path === "status") return { status: 200, data: statuses.shift() || { state: "pending" } };
     return { status: 200, data: {} };
   });
-  assert.equal(auth.checked, false, "authorization default unchecked");
-  assert.equal(box.checked, true, "Stay forced checked in SDGGold");
-  assert.equal(box.parentNode.style.display, "none", "only Stay row hidden");
-  assert.notEqual(root.querySelector("#shellagramOneQrRow").style.display, "none",
-    "authorization row stays visible");
+  assert.equal(box.checked, false, "Remember Me unchecked without keep flag");
+  assert.notEqual(box.parentNode.style.display, "none", "Remember Me row visible");
+  assert.equal(root.querySelector("#connectShellagram"), null, "no separate authorization box");
+  assert.equal(root.querySelectorAll("input").length, 1, "exactly one checkbox");
   auth.checked = true;
   h.dispatch(tg, "click");
   await waitFor(() => h.calls.account, "account shown");
@@ -330,24 +324,25 @@ test("authorized Telegram: inline QR, no popup, updates, completes to account pi
   assert.equal(tg.getAttribute("aria-expanded"), "false");
 });
 
-test("authorization-unchecked Telegram (Stay forced) and Google keep canonical flow, no embed calls", async () => {
+test("Remember-Me-unchecked Telegram is session-only; checked Google persists; no embed calls", async () => {
   const { h, box, auth, tg, gg } = await opened(async () => beginOk());
-  assert.equal(auth.checked, false);
-  assert.equal(box.checked, true, "Stay forced checked");
+  assert.equal(box.checked, false, "Remember Me unchecked");
   h.dispatch(tg, "click");
   await sleep(60);
   assert.equal(h.calls.popup, 0);
-  assert.equal(h.calls.fetch.length, 0, "no embed fetch when authorization unchecked");
+  assert.equal(h.calls.fetch.length, 0, "no embed fetch when Remember Me unchecked");
   assert.ok(h.calls.assign.some(u => u.includes("custom:telegram")), "normal Telegram OIDC as before");
-  assert.equal(h.localStorage.getItem("somniel.keepSignedIn.v1"), "1",
-    "Stay-only Telegram persists, no Shellagram");
+  assert.equal(h.localStorage.getItem("somniel.keepSignedIn.v1"), null,
+    "unchecked Telegram is session-only, no Shellagram");
 
   const second = await opened(async () => beginOk());
-  second.auth.checked = true;
+  second.box.checked = true;
   second.h.dispatch(second.gg, "click");
   await sleep(60);
   assert.equal(second.h.calls.fetch.length, 0, "no embed fetch for Google");
   assert.ok(second.h.calls.assign.some(u => u.includes("google")));
+  assert.equal(second.h.localStorage.getItem("somniel.keepSignedIn.v1"), "1",
+    "checked Google persists");
 });
 
 test("expiry restarts the QR in place while expanded", async () => {
@@ -370,8 +365,8 @@ test("expiry restarts the QR in place while expanded", async () => {
   h.dispatch(auth, "change", {}); /* cleanup: auth still checked, no-op */
   auth.checked = false;
   h.dispatch(auth, "change", {});
-  await waitFor(() => h.calls.fetch.some(f => f.path === "cancel"), "cancel on authorization uncheck");
-  assert.equal(box.checked, true, "Stay stays forced checked after cancel");
+  await waitFor(() => h.calls.fetch.some(f => f.path === "cancel"), "cancel on Remember Me uncheck");
+  assert.equal(box.checked, false, "Remember Me stays as user unchecked it");
 });
 
 test("2FA password posts inline, clears input, then completes", async () => {
@@ -430,7 +425,7 @@ test("Escape cancels when mounted inline (no dialog)", async () => {
   h.api().mountInto(host);
   await sleep(30);
   const root = h.root();
-  const auth = root.querySelector("#connectShellagram");
+  const auth = root.querySelector("#keepSignedIn");
   auth.checked = true;
   h.dispatch(root.querySelector("#oauth-telegram"), "click");
   await waitFor(() => h.calls.fetch.some(f => f.path === "status"), "polling");
@@ -483,5 +478,5 @@ test("live owner-relay survives: Google relay, authorized Telegram inline", asyn
   assert.equal(begin.body.returnTo, "https://marcusdhaynes.github.io/SDGGold/");
   c.auth.checked = false;
   c.h.dispatch(c.auth, "change", {});
-  await waitFor(() => c.h.calls.fetch.some(f => f.path === "cancel"), "cancel on authorization uncheck");
+  await waitFor(() => c.h.calls.fetch.some(f => f.path === "cancel"), "cancel on Remember Me uncheck");
 });
